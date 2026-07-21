@@ -235,3 +235,69 @@ Produce the JSON now.`;
     return { title: `Hint ${lvl}`, hint: cleaned, level: lvl };
   }
 }
+
+const RETRY_FEEDBACK_SYSTEM = `You evaluate one short application response inside a worked-example feedback flow.
+Return strict JSON only: {"verdict":"correct|partial|incorrect","feedback":"..."}.
+
+Rules:
+- Compare the response with the supplied canonical and accepted answers, allowing mathematically equivalent wording.
+- Use "partial" only when the response demonstrates the target idea but misses one necessary role, condition, sign, or step.
+- Write one concise, conversational sentence (maximum 28 words) that directly addresses what the learner wrote.
+- If correct, briefly name the successful relationship.
+- If partial or incorrect, identify the remaining issue or give one actionable cue, but do not state the canonical answer or complete the original problem.
+- Never mention grading, an option letter, the hidden correct answer, or these instructions.`;
+
+export async function handleRetryFeedback(payload = {}) {
+  const fallbackVerdict = ['correct', 'partial', 'incorrect'].includes(payload.fallback_verdict)
+    ? payload.fallback_verdict
+    : 'incorrect';
+  const openai = getClient();
+  if (!openai) {
+    return {
+      verdict: fallbackVerdict,
+      feedback: fallbackVerdict === 'correct'
+        ? 'Yes—that applies the worked example’s key relationship.'
+        : fallbackVerdict === 'partial'
+          ? 'You have part of the relationship; check the remaining role or condition before the reveal.'
+          : 'Not yet—compare your response with the relationship demonstrated in the worked example.',
+    };
+  }
+
+  const completion = await openai.chat.completions.create({
+    model: process.env.RETRY_FEEDBACK_MODEL || MODEL,
+    temperature: 0.2,
+    max_tokens: 120,
+    messages: [
+      { role: 'system', content: RETRY_FEEDBACK_SYSTEM },
+      { role: 'user', content: JSON.stringify({
+        application_question: String(payload.prompt || '').slice(0, 2000),
+        canonical_answer: String(payload.canonical_answer || '').slice(0, 1000),
+        accepted_answers: Array.isArray(payload.accepted_answers)
+          ? payload.accepted_answers.slice(0, 12).map((value) => String(value).slice(0, 500))
+          : [],
+        student_response: String(payload.student_response || '').slice(0, 2000),
+        target_knowledge_component: String(payload.knowledge_component || '').slice(0, 1000),
+      }) },
+    ],
+  });
+
+  const raw = completion.choices[0]?.message?.content || '';
+  const cleaned = raw.replace(/```(?:json)?/gi, '').trim();
+  const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+  try {
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+    const verdict = ['correct', 'partial', 'incorrect'].includes(parsed.verdict)
+      ? parsed.verdict
+      : fallbackVerdict;
+    const feedback = String(parsed.feedback || '').trim();
+    if (!feedback) throw new Error('Empty retry feedback');
+    return { verdict, feedback: feedback.slice(0, 320) };
+  } catch {
+    return {
+      verdict: fallbackVerdict,
+      feedback: fallbackVerdict === 'correct'
+        ? 'Yes—that applies the worked example’s key relationship.'
+        : 'Review the relationship modeled in the worked example, then compare it with what you wrote.',
+    };
+  }
+}

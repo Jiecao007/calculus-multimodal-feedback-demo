@@ -12,7 +12,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleChat, handleHint } from './api/_handlers.js';
+import { handleChat, handleHint, handleRetryFeedback } from './api/_handlers.js';
 import { handleGuidedFeedback } from './api/guided-feedback.js';
 import { handleVideoFeedback } from './api/video-feedback.js';
 
@@ -113,6 +113,16 @@ app.post('/api/video-feedback', feedbackLimiter, async (req, res) => {
   } catch (err) {
     console.error('video feedback error:', err);
     res.status(500).json({ error: err.message || 'video feedback failed' });
+  }
+});
+
+app.post('/api/retry-feedback', async (req, res) => {
+  try {
+    const out = await handleRetryFeedback(req.body);
+    res.json(out);
+  } catch (err) {
+    console.error('retry feedback error:', err);
+    res.status(500).json({ error: err.message || 'retry feedback failed' });
   }
 });
 

@@ -40,7 +40,7 @@ Add the OpenAI key required by the original generator:
 OPENAI_API_KEY=your-openai-api-key
 OPENAI_MODEL=gpt-4o-mini
 FEEDBACK_LLM_MODEL=gpt-5.5
-FEEDBACK_TTS_PROVIDER=none
+FEEDBACK_TTS_PROVIDER=openai
 ```
 
 Run both frontend and backend:
@@ -77,8 +77,11 @@ limits and indeterminate forms.
 
 - GLM is not used for video feedback generation.
 - The Python generator requires `OPENAI_API_KEY`.
-- `FEEDBACK_TTS_PROVIDER=none` keeps the original generator's browser-TTS fallback
-  and avoids requiring separate audio generation during demos.
+- `FEEDBACK_TTS_PROVIDER=openai` generates a warmer embedded tutor voice. Set it to `none`
+  only when you intentionally want the faster, more mechanical browser-TTS fallback.
+- New feedback uses the four-part flow: visual diagnosis, worked example, focused application,
+  and response-specific feedback before Reveal. Correct responses get congratulations plus one
+  visually supported worked example.
 - Do not commit `.env` or API keys.
 
 ## Deploy a Public Demo on Render
@@ -92,7 +95,8 @@ the `/api/*` routes, and installs the Python feedback generator.
 3. When prompted, set `OPENAI_API_KEY` as a secret environment variable.
 4. Deploy and open the generated `onrender.com` URL.
 
-The tracked `feedback_cache_seed/` directory contains the curated demo feedback.
-New runtime cache entries are written to `FEEDBACK_CACHE_DIR`. The default Render
+The tracked `feedback_cache_seed/` directory contains legacy curated examples; the current
+design version deliberately ignores older entries so the removed transfer layout cannot leak
+into new sessions. New runtime cache entries are written to `FEEDBACK_CACHE_DIR`. The default Render
 configuration uses ephemeral storage; attach a persistent disk and point
 `FEEDBACK_CACHE_DIR` at its mount path if generated cache must survive redeploys.

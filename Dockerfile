@@ -20,7 +20,7 @@ RUN npm run build \
 ENV NODE_ENV=production
 ENV FEEDBACK_PYTHON=/opt/feedback-venv/bin/python
 ENV FEEDBACK_CACHE_DIR=/tmp/feedback-cache
-ENV FEEDBACK_TTS_PROVIDER=none
+ENV FEEDBACK_TTS_PROVIDER=openai
 ENV FEEDBACK_PIPELINE=monolithic
 
 EXPOSE 10000

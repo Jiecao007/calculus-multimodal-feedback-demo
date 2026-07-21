@@ -8,10 +8,10 @@ The generated HTML is designed to be embedded below a question in a learning pla
 It contains only the feedback experience:
 
 - an animated or interactive visual;
-- synchronized narration and captions;
+- synchronized natural narration with captions hidden by default;
 - playback and answer-reveal controls;
-- optional, necessity-based key-concept explanations;
-- optional transfer practice after the answer is revealed.
+- gaze-guiding spotlight cues; and
+- a response-specific Section 3 check before Reveal.
 
 It deliberately does **not** repeat the question stem, MCQ options, correctness banner,
 or the student's response card. Those elements remain the responsibility of the host
@@ -45,7 +45,7 @@ calls the local Python server, so opening the file without starting `feedback_ap
 causes a `Failed to fetch` error.
 
 The default is `gpt-5.5` through the Responses API with strict Structured Outputs.
-Browser TTS is the default. OpenAI Studio TTS remains available as an optional checkbox.
+Embedded OpenAI tutor speech is the default. Browser TTS remains a fallback.
 The app accepts both standard `OPENAI_API_KEY` / `OPENAI_BASE_URL` variables and the
 existing compatible-endpoint names `api_key` / `api_base`.
 When `OPENAI_API_KEY` is present, it takes precedence as a credential pair: without an
@@ -67,7 +67,7 @@ feedback HTML; keep them in `.env`.
 
 Generation defaults to the original coherent authoring path: one `high`-reasoning call reads
 the complete source and produces the pedagogy, four scenes, narration, interactive visual,
-and optional transfer practice together. This keeps the visual implementation aligned with
+worked example, and Section 3 answer-checking data together. This keeps the visual implementation aligned with
 the teaching explanation. Narration clips are then synthesized concurrently and embedded in
 the standalone page.
 
@@ -89,16 +89,16 @@ It prefers one strong hook; an empty concept list is valid after that necessity 
 
 ## Output behavior
 
-The player follows four core parts, followed by an optional fifth transfer part:
+The player follows four core parts:
 
-1. diagnose the first decisive mismatch without overinterpreting the response;
-2. teach and test the condition, distinction, or missing step that bridges the response to
-   the target reasoning;
-3. ask the learner to apply that same bridge in a revised-response text box; Reveal remains
-   locked until a non-empty response is submitted;
-4. answer that retry question and reveal the shortest justified correction, with optional
-   visual explanation;
-5. optionally present a near-isomorphic transfer question after Reveal.
+1. visually diagnose the exact response and show what it represents;
+2. teach the target knowledge through one fully solved, changed-surface worked example, using
+   a visual only when it improves understanding;
+3. ask one focused application question and give brief correct, partial, or incorrect feedback;
+4. unlock Reveal after that feedback, then show the answer with one necessary reason.
+
+For a correct initial response, the compact path is: brief congratulations followed by one
+visually supported worked example. It contains no diagnosis, answer box, or transfer question.
 
 Every page includes one interactive teaching visual. It may diagnose a consequence before
 Reveal, or it may appear in the gated final scene when the correct mechanism is what needs a
@@ -133,6 +133,5 @@ python3 feedback_generator/generate_feedback.py \
   --out feedback_out.html
 ```
 
-Add `--transfer-practice` to include one gated, near-isomorphic practice question.
 Use `--tts none` for the fastest generation and browser speech fallback. When Studio TTS
 is enabled, narration clips are generated concurrently and embedded in the final HTML.

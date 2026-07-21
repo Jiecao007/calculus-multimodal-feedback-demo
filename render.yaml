@@ -10,7 +10,7 @@ services:
       - key: FEEDBACK_LLM_MODEL
         value: gpt-5.5
       - key: FEEDBACK_TTS_PROVIDER
-        value: none
+        value: openai
       - key: FEEDBACK_PIPELINE
         value: monolithic
       - key: FEEDBACK_CACHE_DIR

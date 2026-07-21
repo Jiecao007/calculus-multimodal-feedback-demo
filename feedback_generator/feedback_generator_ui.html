@@ -75,9 +75,8 @@ button,.button{border:0;border-radius:9px;padding:10px 14px;font:inherit;font-we
           <div class="upload" data-image-field="response" data-image-label="Student response image"></div>
         </div>
 
-        <label class="check"><input id="transferPractice" type="checkbox" checked> Add transfer practice after Reveal <span class="hint">The student can submit an answer for short AI feedback.</span></label>
-        <label class="check"><input id="studioTts" type="checkbox"> Generate and embed OpenAI TTS audio <span class="hint">Optional; leave off to use Browser TTS.</span></label>
-        <div class="parts"><div class="part"><strong>Part 1</strong>Explain and correct</div><div class="part"><strong>Part 2</strong>Interactive visual</div><div class="part"><strong>Part 3</strong>Try again</div><div class="part"><strong>Part 4</strong>Reveal (optional transfer)</div></div>
+        <label class="check"><input id="studioTts" type="checkbox" checked> Generate and embed natural OpenAI tutor voice <span class="hint">Captions remain available but are hidden by default.</span></label>
+        <div class="parts"><div class="part"><strong>Part 1</strong>Visual diagnosis</div><div class="part"><strong>Part 2</strong>Worked example</div><div class="part"><strong>Part 3</strong>Focused application</div><div class="part"><strong>Part 4</strong>Feedback + Reveal</div></div>
         <div class="actions"><button class="primary" id="submitBtn" type="submit">Generate Feedback HTML</button></div>
         <div class="status" id="status">Add text or an image for the question, reference answer, and student response. Images stay in this request and are sent to the configured model.</div>
       </form>
@@ -144,9 +143,9 @@ form.addEventListener('submit',async e=>{
   if(type.value==='mcq'&&optionTexts.length<2&&!attached(optionsUpload)){showError('Paste at least two options or upload one image containing the complete option set.');return;}
 
   const images=[collectImage(questionUpload),collectImage(optionsUpload),collectImage(answerUpload),collectImage(responseUpload)].filter(Boolean);
-  const body={type:type.value,model:$('model').value.trim(),current_unit:$('currentUnit').value.trim(),teaching_trajectory:lines('trajectory'),question:$('question').value.trim(),answer:$('answer').value.trim(),knowledge_points:lines('knowledge'),response:$('response').value.trim(),options:optionTexts,images,include_transfer_practice:$('transferPractice').checked,studio_tts:$('studioTts').checked};
+  const body={type:type.value,model:$('model').value.trim(),current_unit:$('currentUnit').value.trim(),teaching_trajectory:lines('trajectory'),question:$('question').value.trim(),answer:$('answer').value.trim(),knowledge_points:lines('knowledge'),response:$('response').value.trim(),options:optionTexts,images,include_transfer_practice:false,studio_tts:$('studioTts').checked};
 
-  submit.disabled=true;submit.textContent='Designing feedback…';status.className='status';status.textContent='Using high reasoning to generate the complete teaching feedback, visual, and transfer practice as one coherent specification. Narration audio is added afterward. Complex items can take several minutes.';
+  submit.disabled=true;submit.textContent='Designing feedback…';status.className='status';status.textContent='Generating a visual diagnosis, worked example, focused application check, and response-feedback Reveal. Natural narration is added afterward.';
   try{
     const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.error||'Generation failed.');
     $('preview').src=data.url;$('preview').style.display='block';$('empty').style.display='none';$('openLink').href=data.url;$('downloadLink').href=data.download_url;$('links').hidden=false;status.className='status done';status.textContent='Feedback generated. Test it here, open it in a new tab, or download the standalone HTML.';

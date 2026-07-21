@@ -13,6 +13,7 @@ const cacheDir = process.env.FEEDBACK_CACHE_DIR
   : path.join(projectRoot, '.feedback-cache');
 const seedCacheDir = path.join(projectRoot, 'feedback_cache_seed');
 const inFlightGenerations = new Map();
+const FEEDBACK_DESIGN_VERSION = 2;
 
 function selectedOption(problem, selectedIndex) {
   if (problem?.type === 'free-response') return problem?.freeResponseOption;
@@ -73,6 +74,7 @@ async function readCachedFeedback(cacheKey, feedbackMode) {
         cached?.format !== 'html'
         || typeof cached.html !== 'string'
         || cached.feedbackMode !== feedbackMode
+        || cached.designVersion !== FEEDBACK_DESIGN_VERSION
       ) continue;
       return { ...cached, source: 'feedback-cache', cached: true };
     } catch (error) {
@@ -183,8 +185,7 @@ async function generateAndCacheFeedback({
     '--out',
     outputPath,
     '--tts',
-    process.env.FEEDBACK_TTS_PROVIDER || 'none',
-    '--transfer-practice',
+    process.env.FEEDBACK_TTS_PROVIDER || 'openai',
   ];
 
   const options = optionLabels(problem);
@@ -204,13 +205,14 @@ async function generateAndCacheFeedback({
 
   try {
     await runPython(args, {
-      TTS_PROVIDER: process.env.FEEDBACK_TTS_PROVIDER || 'none',
+      TTS_PROVIDER: process.env.FEEDBACK_TTS_PROVIDER || 'openai',
       FEEDBACK_PIPELINE: 'monolithic',
     });
 
     const feedback = {
       source: 'colleague-python-generator',
       cached: false,
+      designVersion: FEEDBACK_DESIGN_VERSION,
       feedbackMode,
       format: 'html',
       title: problem.title || 'Generated feedback',

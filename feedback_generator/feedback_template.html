@@ -37,8 +37,11 @@
   .scene.active .reveal { opacity: 1; transform: none; transition-delay: var(--d, 0s); }
 
   /* ---- Signaling: amber focus spotlight + arrows ---- */
-  .cue { border-radius: 10px; transition: box-shadow .3s ease, transform .3s ease; }
-  .scene.active .cue.focus { box-shadow: 0 0 0 3px rgba(217,119,6,.30); transform: scale(1.04); }
+  .cue { border-radius: 10px; transition: box-shadow .3s ease, transform .3s ease, opacity .3s ease, filter .3s ease; }
+  .scene.active.has-focus .cue:not(.focus) { opacity: .38; filter: saturate(.55); }
+  .scene.active .cue.focus { position: relative; z-index: 2;
+    box-shadow: 0 0 0 4px rgba(245,158,11,.34), 0 12px 30px rgba(15,23,42,.12);
+    transform: scale(1.035); }
   .scene.active .form-badge.cue.focus, .scene.active .chip.bad.cue.focus { box-shadow: 0 0 0 3px rgba(185,28,28,.28); }
   .tok { padding: 0 2px; border-radius: 5px; transition: background .3s, color .3s; }
   .tok.lit { background: rgba(79,70,229,.16); color: var(--c-btn); }
@@ -99,7 +102,12 @@
     color: #fff; background: var(--c-btn); font: inherit; font-weight: 800; cursor: pointer; }
   .retry-status { min-height: 1.25em; color: var(--c-muted); font-size: .82rem; }
   .retry-status.error { color: var(--c-bad); }
-  .retry-status.saved { color: #166534; }
+  .retry-status.correct { color:#166534; background:#f0fdf4; border:1px solid #bbf7d0;
+    border-radius:8px; padding:8px 10px; }
+  .retry-status.partial { color:#92400e; background:#fffbeb; border:1px solid #fde68a;
+    border-radius:8px; padding:8px 10px; }
+  .retry-status.incorrect { color:#991b1b; background:#fef2f2; border:1px solid #fecaca;
+    border-radius:8px; padding:8px 10px; }
 
   /* ---- interactive gap graph ---- */
   .gap-graph { width: 90%; max-width: none; display: flex; flex-direction: column; gap: 10px; }
@@ -162,7 +170,7 @@
   .narration .kw { transition: background .12s; padding: 0 1px; border-radius: 3px; cursor: pointer; }
   .narration .kw:hover { background: rgba(79,70,229,.10); outline: 1px dotted rgba(79,70,229,.4); }
   .narration .kw.spoken { background: rgba(79,70,229,.28); font-weight: 700; box-shadow: 0 1px 0 rgba(79,70,229,.5); }
-  .narration b { font-weight: 800; } .narration.hidden { opacity: 0; pointer-events: none; }
+  .narration b { font-weight: 800; } .narration.hidden { display:none; }
   .retry-review { padding: 9px 11px; border: 1px solid #c7d2fe; border-radius: 8px; background: #f8faff; }
   .retry-review[hidden] { display: none; }
   .retry-review-label { color: var(--c-btn); font-size: .72rem; font-weight: 850;
@@ -237,14 +245,14 @@
       <!-- Built-in gate scene: shown before the answer is revealed -->
       <div class="scene" data-scene="encourage">
         <div class="scene-tag">Your turn</div>
-        <div class="encourage-title reveal" style="--d:0s">Try again before the reveal.</div>
-        <div class="encourage-sub reveal" style="--d:.15s">Use the idea you just tested, then submit one revised response.</div>
+        <div class="encourage-title reveal" style="--d:0s">Apply the worked example.</div>
+        <div class="encourage-sub reveal" style="--d:.15s">Answer one focused question, then review brief feedback before the reveal.</div>
         <div class="retry-card reveal" style="--d:.3s">
-          <label for="retryResponse">Your revised response</label>
+          <label for="retryResponse">Your response</label>
           <div class="retry-prompt" id="retryPrompt"></div>
           <textarea id="retryResponse" rows="3" maxlength="4000"
             aria-describedby="retryPrompt retryStatus" placeholder="Type your revised answer or next step"></textarea>
-          <button type="button" id="retrySubmit">Submit response</button>
+          <button type="button" id="retrySubmit">Check response</button>
           <div class="retry-status" id="retryStatus" role="status" aria-live="polite"></div>
         </div>
       </div>
@@ -252,9 +260,9 @@
 
     <div class="panel">
       {{CONCEPTS_HTML}}
-      <div class="narration" id="narration">Press <b>▶</b> to walk through your answer.</div>
+      <div class="narration hidden" id="narration" aria-live="polite">Press <b>▶</b> to begin.</div>
       <div class="retry-review" id="retryReview" hidden>
-        <div class="retry-review-label">Your revised response</div>
+        <div class="retry-review-label">Your Section 3 response</div>
         <div class="retry-review-text" id="retryReviewText"></div>
       </div>
       <button class="ctrl revealbtn" id="revealBtn" style="display:none">💡 Reveal the answer</button>
@@ -264,7 +272,7 @@
           <button class="ctrl sec" id="pauseBtn" title="Pause" aria-label="Pause">⏸</button>
           <button class="ctrl sec" id="prevBtn" title="Previous step" aria-label="Previous step">◂</button>
           <button class="ctrl sec" id="nextBtn" title="Next step" aria-label="Next step">▸</button>
-          <button class="ctrl sec" id="subBtn" title="Toggle captions">CC On</button>
+          <button class="ctrl sec" id="subBtn" title="Toggle captions" aria-pressed="false">CC Off</button>
         </div>
         <div class="dots" id="dots" aria-label="Feedback progress"></div>
       </div>
@@ -292,10 +300,11 @@ const STEPS = {{STEPS_JSON}};
 const GRAPH = {{GRAPH_JSON}};
 const WIDGET = {{WIDGET_JSON}};    // custom LLM-authored interactive widget, or {enabled:false}
 const TRANSFER = {{TRANSFER_JSON}};
+const RETRY = {{RETRY_JSON}};
 const AUDIO = {{AUDIO_JSON}};      // { "0": "data:audio/...;base64,...", ... } or {}
 const GATE_LAST = {{GATE_JSON}};   // true => the final step is gated behind a reveal
 
-/* ===== key concepts + gated transfer practice ===== */
+/* ===== optional concept dialogs (not rendered in the streamlined platform flow) ===== */
 document.querySelectorAll('.concept-chip').forEach(btn => {
   btn.addEventListener('click', () => {
     const dialog = document.getElementById('concept-' + btn.dataset.concept);
@@ -388,6 +397,7 @@ function setupCues(sceneName, plain) {
   cueList = scene ? Array.from(scene.querySelectorAll('.cue')).map(el => ({ el, at: parseFloat(el.dataset.at) || 0 })) : [];
   curWordTotal = (plain.match(/[^\s]+/g) || []).length;
   if (scene) {
+    scene.classList.remove('has-focus');
     scene.querySelectorAll('.cue').forEach(c => c.classList.remove('focus'));
     scene.querySelectorAll('.tok').forEach(t => t.classList.remove('lit'));
   }
@@ -407,6 +417,8 @@ function driveVisual(f) {
       const tokId = c.el.dataset.tok;
       if (tokId) { const t = document.getElementById(tokId); if (t) t.classList.toggle('lit', on); }
     });
+    const scene = cueList[0]?.el?.closest('.scene');
+    if (scene) scene.classList.toggle('has-focus', active >= 0);
   }
   if (GRAPH && GRAPH.enabled && currentScene === GRAPH.scene) graphProgress(f);
   if (WIDGET && WIDGET.enabled && currentScene === WIDGET.scene && widgetAPI && widgetAPI.setProgress) {
@@ -674,7 +686,7 @@ voiceSelect.addEventListener('change', () => {
 /* =========================================================
    4. Players — pre-generated audio file (preferred) or browser TTS
    ========================================================= */
-let voiceOn = true, subtitleOn = true, playing = false, stepIdx = 0;
+let voiceOn = true, subtitleOn = false, playing = false, stepIdx = 0;
 let currentAudio = null, audioRAF = null, fallbackTimer = null;
 function setAudioSrcBadge(kind) {
   const b = $('audioSrc');
@@ -746,6 +758,7 @@ let curPlain = '', curWords = [], pausedF = null;
 const GATE = GATE_LAST ? STEPS.length - 1 : STEPS.length;   // index gated; == length means nothing gated
 let revealed = !GATE_LAST;
 let revisedResponse = '';
+let retryEvaluated = false;
 function maxStep() { return revealed ? STEPS.length - 1 : GATE - 1; }
 function setRetryStatus(message, kind = '') {
   const status = $('retryStatus');
@@ -757,38 +770,89 @@ function syncRetryGate() {
   const input = $('retryResponse');
   const rb = $('revealBtn');
   if (input && document.activeElement !== input) input.value = revisedResponse;
-  if (revisedResponse) {
-    setRetryStatus('Response saved. You can now reveal the answer.', 'saved');
+  if (revisedResponse && retryEvaluated) {
     if (rb) { rb.style.display = 'inline-flex'; rb.classList.add('pulse'); }
   } else {
-    setRetryStatus('');
     if (rb) { rb.style.display = 'none'; rb.classList.remove('pulse'); }
   }
 }
-function submitRevisedResponse() {
+function normalizeRetryAnswer(value) {
+  return String(value || '').toLowerCase().trim()
+    .replace(/[−–—]/g, '-').replace(/[×·]/g, '*')
+    .replace(/\s+/g, '').replace(/^answer[:=]?/, '');
+}
+function localRetryEvaluation(value) {
+  if (RETRY.answer_kind === 'numeric') {
+    const numeric = Number(String(value).replace(/,/g, '').trim());
+    const correct = Number.isFinite(numeric)
+      && Math.abs(numeric - Number(RETRY.numeric_answer)) <= Number(RETRY.numeric_tolerance || 0);
+    return { verdict: correct ? 'correct' : 'incorrect', feedback: correct ? RETRY.correct_feedback : RETRY.incorrect_feedback };
+  }
+  const normalized = normalizeRetryAnswer(value);
+  const accepted = [...(RETRY.accepted_answers || []), RETRY.canonical_answer];
+  if (accepted.some(answer => normalizeRetryAnswer(answer) === normalized)) {
+    return { verdict:'correct', feedback:RETRY.correct_feedback };
+  }
+  const terms = (RETRY.partial_key_terms || []).map(normalizeRetryAnswer).filter(Boolean);
+  if (terms.some(term => normalized.includes(term))) {
+    return { verdict:'partial', feedback:RETRY.partial_feedback };
+  }
+  return { verdict:'incorrect', feedback:RETRY.incorrect_feedback };
+}
+async function submitRevisedResponse() {
   const input = $('retryResponse');
   const value = input ? input.value.trim() : '';
   if (!value) {
     revisedResponse = '';
+    retryEvaluated = false;
     setRetryStatus('Enter a revised response before revealing the answer.', 'error');
     const rb = $('revealBtn'); if (rb) { rb.style.display = 'none'; rb.classList.remove('pulse'); }
     if (input) input.focus();
     return;
   }
+  const button = $('retrySubmit');
+  const fallback = localRetryEvaluation(value);
+  if (button) { button.disabled = true; button.textContent = 'Checking…'; }
+  let result = fallback;
+  try {
+    const response = await fetch('/api/retry-feedback', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        prompt: RETRY.prompt,
+        canonical_answer: RETRY.canonical_answer,
+        accepted_answers: RETRY.accepted_answers,
+        answer_kind: RETRY.answer_kind,
+        numeric_answer: RETRY.numeric_answer,
+        numeric_tolerance: RETRY.numeric_tolerance,
+        student_response: value,
+        knowledge_component: RETRY.knowledge_component,
+        fallback_verdict: fallback.verdict
+      })
+    });
+    if (!response.ok) throw new Error('Response feedback unavailable');
+    const checked = await response.json();
+    if (checked && ['correct','partial','incorrect'].includes(checked.verdict) && checked.feedback) result = checked;
+  } catch (error) {
+    result = fallback;
+  } finally {
+    if (button) { button.disabled = false; button.textContent = 'Check response'; }
+  }
   revisedResponse = value;
+  retryEvaluated = true;
   const reviewText = $('retryReviewText'); if (reviewText) reviewText.textContent = revisedResponse;
+  setRetryStatus(result.feedback, result.verdict);
   syncRetryGate();
   const rb = $('revealBtn'); if (rb) rb.focus();
 }
 function showGate() {
   playing = false; stopAudioOnly();
   showScene('encourage');                 // left screen invites the student to try first
-  const retryStep = STEPS[Math.max(0, GATE - 1)] || {};
-  const prompt = compileNarration(retryStep.text || '').plain;
+  const prompt = RETRY.prompt || compileNarration((STEPS[Math.max(0, GATE - 1)] || {}).text || '').plain;
   const promptBox = $('retryPrompt'); if (promptBox) promptBox.textContent = prompt;
   const review = $('retryReview'); if (review) review.hidden = true;
+  if (!retryEvaluated) setRetryStatus('');
   syncRetryGate();
-  $('narration').innerHTML = "<b>Your turn:</b> enter and submit a revised response. The answer stays hidden until you try again.";
+  $('narration').innerHTML = "<b>Your turn:</b> apply the worked example, then check your response.";
   if (!revisedResponse && $('retryResponse')) setTimeout(() => $('retryResponse').focus(), 0);
 }
 function loadStep(i) {
@@ -843,7 +907,9 @@ $('pauseBtn').onclick = () => { playing = false; pausedF = vizCurF; stopAudioOnl
 $('prevBtn').onclick = () => playStep(stepIdx - 1);
 $('nextBtn').onclick = () => { if (stepIdx + 1 > maxStep()) { if (!revealed) showGate(); return; } playStep(stepIdx + 1); };
 $('revealBtn').onclick = () => {
-  if (GATE_LAST && !revisedResponse) { showGate(); setRetryStatus('Enter a revised response before revealing the answer.', 'error'); return; }
+  if (GATE_LAST && (!revisedResponse || !retryEvaluated)) {
+    showGate(); setRetryStatus('Check your response before revealing the answer.', 'error'); return;
+  }
   revealed = true; $('revealBtn').style.display = 'none'; $('revealBtn').classList.remove('pulse');
   syncLearningExtras(true);
   const gd = document.querySelectorAll('.dots .dot')[GATE]; if (gd) gd.classList.remove('locked');
@@ -852,6 +918,7 @@ $('revealBtn').onclick = () => {
 $('restartBtn').onclick = () => {
   playing = false; stopAllAudio(); pausedF = null;
   revisedResponse = '';
+  retryEvaluated = false;
   if (GATE_LAST) { revealed = false; const gd = document.querySelectorAll('.dots .dot')[GATE]; if (gd) gd.classList.add('locked'); }
   syncLearningExtras(revealed);
   if ($('retryResponse')) $('retryResponse').value = '';
@@ -865,14 +932,20 @@ $('restartBtn').onclick = () => {
   document.querySelectorAll('.dots .dot').forEach((d, idx) => { if (!(GATE_LAST && idx === GATE)) d.classList.remove('done'); });
 };
 $('muteBtn').onclick = (e) => { voiceOn = !voiceOn; e.target.textContent = voiceOn ? '🔊 Sound' : '🔇 Muted'; if (!voiceOn) stopAudioOnly(); };
-$('subBtn').onclick = (e) => { subtitleOn = !subtitleOn; e.target.textContent = subtitleOn ? 'CC On' : 'CC Off'; $('narration').classList.toggle('hidden', !subtitleOn); };
+$('subBtn').onclick = (e) => {
+  subtitleOn = !subtitleOn;
+  e.target.textContent = subtitleOn ? 'CC On' : 'CC Off';
+  e.target.setAttribute('aria-pressed', String(subtitleOn));
+  $('narration').classList.toggle('hidden', !subtitleOn);
+};
 
 /* ===== init ===== */
 buildGraph();
 buildWidget();
 syncLearningExtras(revealed);
 loadStep(0);
-$('narration').innerHTML = 'Press <b>▶</b> to walk through your answer.';
+$('narration').classList.add('hidden');
+$('narration').innerHTML = 'Press <b>▶</b> to begin.';
 </script>
 </body>
 </html>

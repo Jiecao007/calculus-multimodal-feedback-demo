@@ -288,7 +288,7 @@ class FeedbackHandler(BaseHTTPRequestHandler):
                 llm_api_key=api_key,
                 knowledge_points=points,
                 images=images,
-                include_transfer_practice=bool(data.get("include_transfer_practice")),
+                include_transfer_practice=False,
                 current_unit=current_unit,
                 teaching_trajectory=teaching_trajectory,
             )
