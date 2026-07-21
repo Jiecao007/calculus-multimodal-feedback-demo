@@ -1,0 +1,10 @@
+node_modules
+.venv
+.feedback-cache
+dist
+.env
+.env.local
+.DS_Store
+.vercel
+__pycache__/
+*.py[cod]

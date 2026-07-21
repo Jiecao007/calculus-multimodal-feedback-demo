@@ -1,0 +1,117 @@
+import { useMemo } from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+/**
+ * MathText renders a string that may contain a mix of:
+ *   • Explicit inline math:    $...$
+ *   • Bare LaTeX runs:         x^4 \cdot \cos(x) \leq 1
+ *   • LaTeX line breaks:       \\        (rendered as <br/>)
+ *
+ * Some of our problems come from CMU/Learnvia courseware where the original
+ * author wrapped *part* of the math in $..$ but left another part bare. To be
+ * resilient we tokenize the text into math / text / break segments so the
+ * student always sees rendered formulas instead of `\leq`/`\cdot` slop.
+ */
+
+// A "math token" – allows \cmd{arg}, x^4, x_{i}, f(x), 5.2 and basic operators.
+// IMPORTANT: a bare single letter does NOT count as a math token, otherwise English
+// words ("to", "get", "we") would be sucked into a math run. Single letters only count
+// when they carry a sub/sup script or a parenthesised argument.
+const TOKEN_PARTS = [
+  String.raw`\\[a-zA-Z]+(?:\{[^{}]*\})*(?:\([^()]*\))?`,                                           // \cos, \cos(x), \frac{a}{b}
+  String.raw`[A-Za-z](?:_\{[^{}]*\}|_[A-Za-z0-9]|\^\{[^{}]*\}|\^[A-Za-z0-9])+(?:\([^()]*\))?`,    // x^4, x_i, x^4_i (must have at least one sub/sup)
+  String.raw`[A-Za-z]\([^()]*\)`,                                                                  // f(x), g(x,y)
+  String.raw`[0-9]+(?:\.[0-9]+)?`,                                                                 // 1, 3.14
+  String.raw`[+\-*/=<>(),]`,                                                                       // operators
+];
+const TOKEN = TOKEN_PARTS.join('|');
+// Sticky regex: only matches when starting exactly at lastIndex.
+const STICKY_RUN_RE = new RegExp(`(?:${TOKEN})(?:\\s*(?:${TOKEN}))*`, 'y');
+// We only treat a run as math if it actually contains a LaTeX command or sub/sup script.
+// Otherwise tokens like "to" or "we" or "x = 5" would get sucked into KaTeX.
+const HAS_LATEX_INDICATOR = /\\[a-zA-Z]|[\^_]/;
+
+function tryMathRunAt(text, pos) {
+  STICKY_RUN_RE.lastIndex = pos;
+  const m = STICKY_RUN_RE.exec(text);
+  if (m && HAS_LATEX_INDICATOR.test(m[0])) return m[0];
+  return null;
+}
+
+function tokenize(text) {
+  const segs = [];
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === '\n') {
+      segs.push({ kind: 'br' });
+      i += 1;
+      continue;
+    }
+    if (text[i] === '\\' && text[i + 1] === 'n') {
+      segs.push({ kind: 'br' });
+      i += 2;
+      continue;
+    }
+    // 1) LaTeX line break "\\"
+    if (text[i] === '\\' && text[i + 1] === '\\') {
+      segs.push({ kind: 'br' });
+      i += 2;
+      // swallow trailing whitespace so the next line starts cleanly
+      while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i++;
+      continue;
+    }
+    // 2) Explicit $...$
+    if (text[i] === '$') {
+      const end = text.indexOf('$', i + 1);
+      if (end > i) {
+        segs.push({ kind: 'math', body: text.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+    // 3) Implicit math run starting here?
+    const run = tryMathRunAt(text, i);
+    if (run) {
+      segs.push({ kind: 'math', body: run });
+      i += run.length;
+      continue;
+    }
+    // 4) Otherwise consume plain text until we hit something interesting.
+    let j = i + 1;
+    while (j < text.length) {
+      if (text[j] === '$') break;
+      if (text[j] === '\\' && text[j + 1] === '\\') break;
+      if (tryMathRunAt(text, j)) break;
+      j++;
+    }
+    segs.push({ kind: 'text', body: text.slice(i, j) });
+    i = j;
+  }
+  return segs;
+}
+
+function renderMath(latex, key) {
+  try {
+    const html = katex.renderToString(latex, {
+      throwOnError: false,
+      displayMode: false,
+      strict: 'ignore',
+    });
+    return <span key={key} className="math-inline" dangerouslySetInnerHTML={{ __html: html }} />;
+  } catch {
+    return <code key={key}>{latex}</code>;
+  }
+}
+
+export default function MathText({ text, className }) {
+  const nodes = useMemo(() => {
+    if (!text) return [];
+    return tokenize(text).map((seg, idx) => {
+      if (seg.kind === 'math') return renderMath(seg.body, `m${idx}`);
+      if (seg.kind === 'br') return <br key={`br${idx}`} />;
+      return <span key={`t${idx}`}>{seg.body}</span>;
+    });
+  }, [text]);
+  return <span className={className}>{nodes}</span>;
+}

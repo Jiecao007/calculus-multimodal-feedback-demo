@@ -1,0 +1,11 @@
+node_modules
+.venv
+dist
+.feedback-cache
+.env
+.env.local
+.DS_Store
+.git
+.github
+*.log
+feedback_generator/__pycache__

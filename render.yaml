@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: calculus-multimodal-feedback-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: FEEDBACK_LLM_MODEL
+        value: gpt-5.5
+      - key: FEEDBACK_TTS_PROVIDER
+        value: none
+      - key: FEEDBACK_PIPELINE
+        value: monolithic
+      - key: FEEDBACK_CACHE_DIR
+        value: /tmp/feedback-cache
+      - key: DEMO_API_LIMIT
+        value: "120"
+      - key: DEMO_FEEDBACK_LIMIT
+        value: "12"

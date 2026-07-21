@@ -1,0 +1,157 @@
+<!doctype html>
+<!-- Local authoring interface for the feedback generator. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interactive Feedback Generator</title>
+<style>
+:root{--ink:#111827;--muted:#64748b;--line:#dbe3ef;--brand:#4f46e5;--brand2:#3730a3;--bg:#f4f7fb;--bad:#b91c1c;--ok:#15803d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.shell{max-width:1440px;margin:auto;padding:24px}.top{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:18px}
+h1{font-size:26px;margin:0 0 4px}.sub{color:var(--muted)}.badge{padding:5px 10px;border-radius:999px;background:#eef2ff;color:var(--brand2);font-weight:750;font-size:12px}
+.grid{display:grid;grid-template-columns:minmax(370px,500px) minmax(0,1fr);gap:18px;align-items:start}.card{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 7px 24px rgba(15,23,42,.06)}
+form{padding:20px}.field{margin-bottom:15px}label,.label{display:block;font-weight:750;margin-bottom:6px}.hint{font-size:12px;color:var(--muted);font-weight:400}
+textarea,input,select{width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:10px 11px;background:#fff;color:var(--ink);font:inherit}textarea{resize:vertical;min-height:78px}textarea:focus,input:focus,select:focus{outline:3px solid rgba(79,70,229,.14);border-color:var(--brand)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.check{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}.check input{width:auto}.actions{display:flex;gap:9px;align-items:center;margin-top:18px}
+button,.button{border:0;border-radius:9px;padding:10px 14px;font:inherit;font-weight:800;text-decoration:none;cursor:pointer}.primary{background:var(--brand);color:#fff;flex:1}.primary:hover{background:var(--brand2)}button:disabled{opacity:.55;cursor:wait}.button,.secondary{background:#eef2ff;color:var(--brand2)}
+.status{margin-top:13px;padding:10px 12px;border-radius:9px;background:#f8fafc;color:var(--muted);font-size:13px}.status.error{background:#fef2f2;color:var(--bad)}.status.done{background:#f0fdf4;color:var(--ok)}
+.preview{overflow:hidden}.preview-head{padding:13px 15px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.links{display:flex;gap:7px}.links[hidden]{display:none}.empty{height:680px;display:grid;place-items:center;text-align:center;color:var(--muted);padding:30px}.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:5px}iframe{width:100%;height:760px;border:0;background:#fff;display:none}
+.parts{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}.part{font-size:11px;padding:7px;border-radius:8px;background:#f8fafc;color:var(--muted);text-align:center}.part strong{display:block;color:var(--brand2)}
+.upload{margin-top:7px}.upload-button{display:inline-flex;align-items:center;gap:7px;border:1px dashed #a5b4fc;border-radius:9px;padding:7px 10px;color:var(--brand2);background:#f5f7ff;font-size:13px;font-weight:750;cursor:pointer}.upload-button:hover{background:#eef2ff}.upload-button input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.image-preview{display:none;align-items:center;gap:10px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#f8fafc}.image-preview.active{display:flex}.image-preview img{width:68px;height:54px;object-fit:contain;border-radius:6px;background:white;border:1px solid var(--line)}.image-meta{min-width:0;flex:1}.image-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.image-size{font-size:11px;color:var(--muted)}.remove-image{background:transparent;color:var(--bad);padding:5px 7px;font-size:12px}.remove-image:hover{background:#fee2e2}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.preview{min-height:500px}.empty{height:500px}.parts{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div><h1>Interactive Feedback Generator</h1><div class="sub">Create a concise, interactive, standalone HTML feedback experience with GPT-5.5.</div></div>
+    <span class="badge" id="apiBadge">Checking API…</span>
+  </header>
+  <div class="grid">
+    <section class="card">
+      <form id="generatorForm">
+        <div class="row">
+          <div class="field"><label for="type">Question type</label><select id="type"><option value="open">Open response</option><option value="mcq">Multiple choice</option></select></div>
+          <div class="field"><label for="model">Model</label><input id="model" value="gpt-5.5"></div>
+        </div>
+
+        <div class="field">
+          <label for="currentUnit">Current unit <span class="hint">Use the same title as one trajectory line</span></label>
+          <input id="currentUnit" placeholder="Example: Areas of regions on coordinate graphs">
+        </div>
+
+        <div class="field">
+          <label for="trajectory">Teaching trajectory <span class="hint">One unit/topic per line, earliest to latest</span></label>
+          <textarea id="trajectory" placeholder="Reading coordinates from a graph&#10;Area of rectangles and triangles&#10;Areas of regions on coordinate graphs&#10;Introduction to definite integrals"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="question">Question <span class="hint">Text, image, or both</span></label>
+          <textarea id="question" placeholder="Enter the complete question, including formulas, conditions, and instructions."></textarea>
+          <div class="upload" data-image-field="question" data-image-label="Question image"></div>
+        </div>
+
+        <div class="field" id="optionsField" hidden>
+          <label for="options">Answer options <span class="hint">Paste all options in order, upload one image containing the complete option set, or provide both.</span></label>
+          <textarea id="options" placeholder="A. First option&#10;B. Second option&#10;C. Third option&#10;D. Fourth option"></textarea>
+          <div class="upload" data-image-field="options" data-image-label="Complete answer options image"></div>
+        </div>
+
+        <div class="field">
+          <label for="answer">Reference answer <span class="hint">Text, image, or both</span></label>
+          <textarea id="answer" placeholder="Enter the correct answer and the essential reasoning."></textarea>
+          <div class="upload" data-image-field="answer" data-image-label="Reference answer image"></div>
+        </div>
+
+        <div class="field">
+          <label for="knowledge">Knowledge points <span class="hint">One per line; optional</span></label>
+          <textarea id="knowledge" placeholder="Example: Use x-values as integral bounds&#10;Find a line's slope from two points"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="response">Student response <span class="hint">Text, image, or both</span></label>
+          <textarea id="response" placeholder="Enter the student's response exactly as submitted."></textarea>
+          <div class="upload" data-image-field="response" data-image-label="Student response image"></div>
+        </div>
+
+        <label class="check"><input id="transferPractice" type="checkbox" checked> Add transfer practice after Reveal <span class="hint">The student can submit an answer for short AI feedback.</span></label>
+        <label class="check"><input id="studioTts" type="checkbox"> Generate and embed OpenAI TTS audio <span class="hint">Optional; leave off to use Browser TTS.</span></label>
+        <div class="parts"><div class="part"><strong>Part 1</strong>Explain and correct</div><div class="part"><strong>Part 2</strong>Interactive visual</div><div class="part"><strong>Part 3</strong>Try again</div><div class="part"><strong>Part 4</strong>Reveal (optional transfer)</div></div>
+        <div class="actions"><button class="primary" id="submitBtn" type="submit">Generate Feedback HTML</button></div>
+        <div class="status" id="status">Add text or an image for the question, reference answer, and student response. Images stay in this request and are sent to the configured model.</div>
+      </form>
+    </section>
+
+    <section class="card preview">
+      <div class="preview-head"><strong>Generated preview</strong><div class="links" id="links" hidden><a class="button" id="openLink" target="_blank">Open in new tab</a><a class="button" id="downloadLink">Download HTML</a></div></div>
+      <div class="empty" id="empty"><div><b>Your feedback will appear here</b>The result includes animated scenes, an interactive visual, narration controls, and a gated answer reveal.</div></div>
+      <iframe id="preview" title="Generated interactive feedback" sandbox="allow-scripts allow-downloads"></iframe>
+    </section>
+  </div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const type=$('type'),form=$('generatorForm'),status=$('status'),submit=$('submitBtn');
+const MAX_IMAGE_BYTES=4*1024*1024;
+const OPENED_AS_FILE=location.protocol==='file:';
+
+function formatBytes(bytes){return bytes<1024*1024?`${Math.ceil(bytes/1024)} KB`:`${(bytes/1024/1024).toFixed(1)} MB`;}
+function readAsDataUrl(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error(`Could not read ${file.name}.`));reader.readAsDataURL(file);});}
+
+function mountUpload(host){
+  host.innerHTML=`<label class="upload-button">＋ Upload image<input type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><div class="image-preview"><img alt="Uploaded image preview"><div class="image-meta"><div class="image-name"></div><div class="image-size"></div></div><button class="remove-image" type="button">Remove</button></div>`;
+  const input=host.querySelector('input'),preview=host.querySelector('.image-preview'),img=host.querySelector('img');
+  const clear=()=>{input.value='';delete host.dataset.dataUrl;delete host.dataset.fileName;preview.classList.remove('active');img.removeAttribute('src');};
+  input.addEventListener('change',async()=>{
+    const file=input.files[0];if(!file)return;
+    if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){clear();showError('Use a PNG, JPEG, WebP, or GIF image.');return;}
+    if(file.size>MAX_IMAGE_BYTES){clear();showError(`${file.name} is larger than 4 MB.`);return;}
+    try{host.dataset.dataUrl=await readAsDataUrl(file);host.dataset.fileName=file.name;img.src=host.dataset.dataUrl;host.querySelector('.image-name').textContent=file.name;host.querySelector('.image-size').textContent=formatBytes(file.size);preview.classList.add('active');}
+    catch(err){clear();showError(err.message);}
+  });
+  host.querySelector('.remove-image').addEventListener('click',clear);
+}
+
+document.querySelectorAll('.upload[data-image-field]').forEach(mountUpload);
+type.addEventListener('change',()=>{$('optionsField').hidden=type.value!=='mcq';});
+
+if(OPENED_AS_FILE){
+  $('apiBadge').textContent='Python server required';$('apiBadge').style.color='#b91c1c';
+  status.className='status error';status.textContent='This HTML was opened directly as a file. In Terminal, run: python3 feedback_generator/feedback_app.py — then use http://127.0.0.1:8765 instead of this file URL.';
+  submit.disabled=true;submit.title='Start feedback_app.py and open http://127.0.0.1:8765';
+}else{
+  fetch('/api/config').then(r=>r.json()).then(c=>{$('model').value=c.model;$('apiBadge').textContent=c.has_api_key?`${c.api_route||'API'} ready`:'API key missing';$('apiBadge').style.color=c.has_api_key?'#166534':'#b91c1c';}).catch(()=>{$('apiBadge').textContent='Server unavailable';status.className='status error';status.textContent='The Python server is unavailable. Restart feedback_app.py, then reload this page.';});
+}
+const lines=id=>$(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
+function showError(message){status.className='status error';status.textContent=message;}
+function attached(host){return Boolean(host&&host.dataset.dataUrl);}
+function collectImage(host){return attached(host)?{field:host.dataset.imageField,label:host.dataset.imageLabel,data_url:host.dataset.dataUrl}:null;}
+
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(OPENED_AS_FILE){showError('Start the Python server and open http://127.0.0.1:8765. A file:// page cannot call /api/generate.');return;}
+  const questionUpload=document.querySelector('.upload[data-image-field="question"]');
+  const optionsUpload=document.querySelector('.upload[data-image-field="options"]');
+  const answerUpload=document.querySelector('.upload[data-image-field="answer"]');
+  const responseUpload=document.querySelector('.upload[data-image-field="response"]');
+  if(!$('question').value.trim()&&!attached(questionUpload)){showError('Add question text or upload a question image.');return;}
+  if(!$('answer').value.trim()&&!attached(answerUpload)){showError('Add a reference answer or upload its image.');return;}
+  if(!$('response').value.trim()&&!attached(responseUpload)){showError('Add a student response or upload its image.');return;}
+
+  const optionTexts=type.value==='mcq'?lines('options'):[];
+  if(type.value==='mcq'&&optionTexts.length<2&&!attached(optionsUpload)){showError('Paste at least two options or upload one image containing the complete option set.');return;}
+
+  const images=[collectImage(questionUpload),collectImage(optionsUpload),collectImage(answerUpload),collectImage(responseUpload)].filter(Boolean);
+  const body={type:type.value,model:$('model').value.trim(),current_unit:$('currentUnit').value.trim(),teaching_trajectory:lines('trajectory'),question:$('question').value.trim(),answer:$('answer').value.trim(),knowledge_points:lines('knowledge'),response:$('response').value.trim(),options:optionTexts,images,include_transfer_practice:$('transferPractice').checked,studio_tts:$('studioTts').checked};
+
+  submit.disabled=true;submit.textContent='Designing feedback…';status.className='status';status.textContent='Using high reasoning to generate the complete teaching feedback, visual, and transfer practice as one coherent specification. Narration audio is added afterward. Complex items can take several minutes.';
+  try{
+    const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.error||'Generation failed.');
+    $('preview').src=data.url;$('preview').style.display='block';$('empty').style.display='none';$('openLink').href=data.url;$('downloadLink').href=data.download_url;$('links').hidden=false;status.className='status done';status.textContent='Feedback generated. Test it here, open it in a new tab, or download the standalone HTML.';
+  }catch(err){showError(err instanceof TypeError?'Could not reach the Python server. Restart feedback_app.py and reload http://127.0.0.1:8765.':err.message);}finally{submit.disabled=false;submit.textContent='Generate Feedback HTML';}
+});
+</script>
+</body>
+</html>
