@@ -13,7 +13,7 @@ const cacheDir = process.env.FEEDBACK_CACHE_DIR
   : path.join(projectRoot, '.feedback-cache');
 const seedCacheDir = path.join(projectRoot, 'feedback_cache_seed');
 const inFlightGenerations = new Map();
-const FEEDBACK_DESIGN_VERSION = 2;
+const FEEDBACK_DESIGN_VERSION = 3;
 
 function selectedOption(problem, selectedIndex) {
   if (problem?.type === 'free-response') return problem?.freeResponseOption;
@@ -153,6 +153,18 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
   } finally {
     inFlightGenerations.delete(cacheKey);
   }
+}
+
+export async function needsVideoFeedbackGeneration({ problem, selectedIndex, studentResponse } = {}) {
+  if (!problem || selectedIndex == null) return false;
+
+  const cacheKey = feedbackCacheKey(problem, selectedIndex, studentResponse);
+  if (inFlightGenerations.has(cacheKey)) return false;
+
+  const feedbackMode = isCorrectResponse(problem, selectedIndex, studentResponse)
+    ? 'correct'
+    : 'incorrect';
+  return !(await readCachedFeedback(cacheKey, feedbackMode));
 }
 
 async function generateAndCacheFeedback({

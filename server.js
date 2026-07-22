@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleChat, handleHint, handleRetryFeedback } from './api/_handlers.js';
 import { handleGuidedFeedback } from './api/guided-feedback.js';
-import { handleVideoFeedback } from './api/video-feedback.js';
+import { handleVideoFeedback, needsVideoFeedbackGeneration } from './api/video-feedback.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -106,7 +106,17 @@ app.post('/api/guided-feedback', async (req, res) => {
   }
 });
 
-app.post('/api/video-feedback', feedbackLimiter, async (req, res) => {
+async function limitOnlyNewFeedbackGeneration(req, res, next) {
+  try {
+    if (!(await needsVideoFeedbackGeneration(req.body))) return next();
+  } catch (error) {
+    console.warn('feedback cache preflight failed:', error.message);
+    return next();
+  }
+  return feedbackLimiter(req, res, next);
+}
+
+app.post('/api/video-feedback', limitOnlyNewFeedbackGeneration, async (req, res) => {
   try {
     const out = await handleVideoFeedback(req.body);
     res.json(out);

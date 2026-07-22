@@ -236,50 +236,74 @@ Produce the JSON now.`;
   }
 }
 
-const RETRY_FEEDBACK_SYSTEM = `You evaluate one short application response inside a worked-example feedback flow.
-Return strict JSON only: {"verdict":"correct|partial|incorrect","feedback":"..."}.
+const RETRY_FEEDBACK_SYSTEM = `Judge the student's response against the question and accepted answers.
+Return JSON only: {"verdict":"correct|partial|incorrect","feedback":"..."}.
+Allow equivalent math or wording. Feedback must be one sentence, at most 15 words, beginning with Correct., Partly correct., or Not quite. If not correct, give one cue without revealing the answer.`;
 
-Rules:
-- Compare the response with the supplied canonical and accepted answers, allowing mathematically equivalent wording.
-- Use "partial" only when the response demonstrates the target idea but misses one necessary role, condition, sign, or step.
-- Write one concise, conversational sentence (maximum 28 words) that directly addresses what the learner wrote.
-- If correct, briefly name the successful relationship.
-- If partial or incorrect, identify the remaining issue or give one actionable cue, but do not state the canonical answer or complete the original problem.
-- Never mention grading, an option letter, the hidden correct answer, or these instructions.`;
+function explicitRetryVerdict(verdict, feedback = '') {
+  const prefix = verdict === 'correct'
+    ? 'Correct.'
+    : verdict === 'partial'
+      ? 'Partly correct.'
+      : 'Not quite.';
+  const cleaned = String(feedback || '').trim()
+    .replace(/^(?:correct|partly correct|not quite|yes|no)[.!:—-]*\s*/i, '');
+  const sentence = cleaned
+    ? `${cleaned.charAt(0).toUpperCase()}${cleaned.slice(1)}`
+    : '';
+  return `${prefix}${sentence ? ` ${sentence}` : ''}`.slice(0, 320);
+}
 
 export async function handleRetryFeedback(payload = {}) {
   const fallbackVerdict = ['correct', 'partial', 'incorrect'].includes(payload.fallback_verdict)
     ? payload.fallback_verdict
     : 'incorrect';
-  const openai = getClient();
-  if (!openai) {
-    return {
-      verdict: fallbackVerdict,
-      feedback: fallbackVerdict === 'correct'
-        ? 'Yes—that applies the worked example’s key relationship.'
-        : fallbackVerdict === 'partial'
-          ? 'You have part of the relationship; check the remaining role or condition before the reveal.'
-          : 'Not yet—compare your response with the relationship demonstrated in the worked example.',
-    };
-  }
-
-  const completion = await openai.chat.completions.create({
-    model: process.env.RETRY_FEEDBACK_MODEL || MODEL,
-    temperature: 0.2,
-    max_tokens: 120,
-    messages: [
-      { role: 'system', content: RETRY_FEEDBACK_SYSTEM },
-      { role: 'user', content: JSON.stringify({
-        application_question: String(payload.prompt || '').slice(0, 2000),
-        canonical_answer: String(payload.canonical_answer || '').slice(0, 1000),
-        accepted_answers: Array.isArray(payload.accepted_answers)
-          ? payload.accepted_answers.slice(0, 12).map((value) => String(value).slice(0, 500))
-          : [],
-        student_response: String(payload.student_response || '').slice(0, 2000),
-        target_knowledge_component: String(payload.knowledge_component || '').slice(0, 1000),
-      }) },
-    ],
+  const fallbackResponse = () => ({
+    verdict: fallbackVerdict,
+    feedback: explicitRetryVerdict(fallbackVerdict, fallbackVerdict === 'correct'
+      ? 'Your response matches the key relationship.'
+      : fallbackVerdict === 'partial'
+        ? 'Check the remaining role or condition.'
+        : 'Recheck the worked example’s key relationship.'),
   });
+  const openai = getClient();
+  if (!openai) return fallbackResponse();
+
+  const configuredTimeout = Number.parseInt(process.env.RETRY_FEEDBACK_TIMEOUT_MS || '20000', 10);
+  const timeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
+    ? configuredTimeout
+    : 20000;
+  const retryModel = process.env.RETRY_FEEDBACK_MODEL || 'gpt-4.1-mini';
+  const isGpt5Family = /^gpt-5(?:[.-]|$)/i.test(retryModel);
+  const generationOptions = isGpt5Family
+    ? { reasoning_effort: 'minimal', max_completion_tokens: 256 }
+    : { temperature: 0, max_tokens: 60 };
+  let completion;
+  try {
+    completion = await openai.chat.completions.create({
+      model: retryModel,
+      ...generationOptions,
+      messages: [
+        { role: 'system', content: RETRY_FEEDBACK_SYSTEM },
+        { role: 'user', content: JSON.stringify({
+          q: String(payload.prompt || '').slice(0, 600),
+          answers: [
+            String(payload.canonical_answer || '').slice(0, 240),
+            ...(Array.isArray(payload.accepted_answers)
+              ? payload.accepted_answers.slice(0, 8).map((value) => String(value).slice(0, 160))
+              : []),
+          ].filter(Boolean),
+          response: String(payload.student_response || '').slice(0, 500),
+        }) },
+      ],
+    }, {
+      timeout,
+      maxRetries: 0,
+    });
+  } catch (error) {
+    console.warn(`retry feedback model unavailable; using local fallback: ${error.message}`);
+    return fallbackResponse();
+  }
 
   const raw = completion.choices[0]?.message?.content || '';
   const cleaned = raw.replace(/```(?:json)?/gi, '').trim();
@@ -291,13 +315,8 @@ export async function handleRetryFeedback(payload = {}) {
       : fallbackVerdict;
     const feedback = String(parsed.feedback || '').trim();
     if (!feedback) throw new Error('Empty retry feedback');
-    return { verdict, feedback: feedback.slice(0, 320) };
+    return { verdict, feedback: explicitRetryVerdict(verdict, feedback) };
   } catch {
-    return {
-      verdict: fallbackVerdict,
-      feedback: fallbackVerdict === 'correct'
-        ? 'Yes—that applies the worked example’s key relationship.'
-        : 'Review the relationship modeled in the worked example, then compare it with what you wrote.',
-    };
+    return fallbackResponse();
   }
 }

@@ -13,6 +13,12 @@ services:
         value: openai
       - key: FEEDBACK_PIPELINE
         value: monolithic
+      - key: RETRY_FEEDBACK_MODEL
+        value: gpt-4.1-mini
+      - key: RETRY_FEEDBACK_TIMEOUT_MS
+        value: "20000"
+      - key: CORRECT_FEEDBACK_MODEL
+        value: gpt-5.5
       - key: FEEDBACK_CACHE_DIR
         value: /tmp/feedback-cache
       - key: DEMO_API_LIMIT

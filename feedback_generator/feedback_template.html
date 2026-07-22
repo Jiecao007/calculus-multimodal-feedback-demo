@@ -27,6 +27,22 @@
     min-height: clamp(540px, 52vw, 620px); overflow: hidden; }
   .screen-progress { position: absolute; top: 0; left: 0; height: 3px; background: var(--c-btn); width: 0%;
     transition: width .45s ease; z-index: 3; }
+  .focus-marker { position:absolute; z-index:12; left:50%; top:54px; max-width:190px;
+    transform:translate(-50%,-100%); padding:6px 10px 6px 28px; border-radius:999px;
+    color:#7c2d12; background:#fff7ed; border:2px solid #f59e0b; box-shadow:0 8px 22px rgba(15,23,42,.18);
+    font-size:.76rem; font-weight:900; letter-spacing:.02em; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; opacity:0; visibility:hidden; pointer-events:none;
+    transition:left .28s ease, top .28s ease, opacity .18s ease, transform .28s ease; }
+  .focus-marker::before { content:'➤'; position:absolute; left:9px; top:50%; transform:translateY(-50%) rotate(90deg);
+    color:#d97706; font-size:.9rem; }
+  .focus-marker::after { content:''; position:absolute; left:50%; bottom:-9px; width:12px; height:12px;
+    transform:translateX(-50%) rotate(45deg); background:#fff7ed; border-right:2px solid #f59e0b;
+    border-bottom:2px solid #f59e0b; }
+  .focus-marker.below { transform:translate(-50%,0); }
+  .focus-marker.below::before { transform:translateY(-50%) rotate(-90deg); }
+  .focus-marker.below::after { top:-9px; bottom:auto; border:0; border-left:2px solid #f59e0b;
+    border-top:2px solid #f59e0b; }
+  .focus-marker.visible { opacity:1; visibility:visible; }
   .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 16px; padding: 34px 28px; text-align: center; opacity: 0; visibility: hidden;
     transition: opacity .45s ease; }
@@ -85,6 +101,15 @@
   .fix-arrow { font-size: 1rem; color: var(--c-btn); font-weight: 800; }
   .fix-note { font-size: .95rem; color: var(--c-muted); } .fix-note b { color: var(--c-btn); font-weight: 800; }
   .drop-cue { display: flex; align-items: center; gap: 10px; justify-content: center; }
+  .correct-success { display:flex; align-items:center; gap:10px; padding:10px 16px;
+    border:1px solid #bbf7d0; border-radius:12px; color:#166534; background:#f0fdf4; }
+  .correct-success-mark { display:grid; place-items:center; width:28px; height:28px; border-radius:50%;
+    color:#fff; background:var(--c-ok); font-weight:900; }
+  .correct-concept-card { width:90%; max-width:none; display:grid; gap:14px; place-items:center;
+    padding:22px; border:1px solid var(--c-border); border-radius:14px; background:#fff; overflow:hidden; }
+  .correct-component-title { color:var(--c-btn); font-weight:850; font-size:1.05rem; }
+  .correct-concept-card > * { max-width:100%; }
+  .correct-concept-card svg { width:100%; max-width:none; height:auto; max-height:430px; display:block; }
   .encourage-emoji { font-size: 3.4rem; line-height: 1; }
   .encourage-title { font-family: "Cambria", serif; font-size: 1.65rem; font-weight: 800; color: var(--c-btn); }
   .encourage-sub { font-size: 1rem; color: var(--c-muted); max-width: 380px; line-height: 1.55; }
@@ -241,6 +266,7 @@
   <div class="stage">
     <div class="screen" id="screen">
       <div class="screen-progress" id="screenProgress"></div>
+      <div class="focus-marker" id="focusMarker" aria-hidden="true">Look here</div>
       {{SCENES_HTML}}
       <!-- Built-in gate scene: shown before the answer is revealed -->
       <div class="scene" data-scene="encourage">
@@ -378,8 +404,32 @@ function syncLearningExtras(isRevealed, transferReady = false) {
    1. Scene switching
    ========================================================= */
 let currentScene = null;
+function hideFocusMarker() {
+  const marker = $('focusMarker');
+  if (marker) marker.classList.remove('visible', 'below');
+}
+function pointFocusMarker(target) {
+  const marker = $('focusMarker'), screen = $('screen');
+  if (!marker || !screen || !target) return hideFocusMarker();
+  const screenRect = screen.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  if (!targetRect.width && !targetRect.height) return hideFocusMarker();
+  marker.textContent = target.dataset.cueLabel || 'Look here';
+  marker.classList.add('visible');
+  marker.classList.remove('below');
+  const half = Math.min(95, Math.max(58, marker.offsetWidth / 2));
+  const center = targetRect.left - screenRect.left + targetRect.width / 2;
+  marker.style.left = Math.max(half + 8, Math.min(screenRect.width - half - 8, center)) + 'px';
+  let top = targetRect.top - screenRect.top - 10;
+  if (top < marker.offsetHeight + 38) {
+    top = targetRect.bottom - screenRect.top + 10;
+    marker.classList.add('below');
+  }
+  marker.style.top = Math.max(8, Math.min(screenRect.height - marker.offsetHeight - 8, top)) + 'px';
+}
 function showScene(name) {
   currentScene = name;
+  hideFocusMarker();
   document.querySelectorAll('#screen .scene').forEach(s => s.classList.toggle('active', s.dataset.scene === name));
   if (GRAPH && GRAPH.enabled && name === GRAPH.scene) graphProgress(0);
   if (WIDGET && WIDGET.enabled && name === WIDGET.scene && widgetAPI && widgetAPI.layout) {
@@ -394,8 +444,11 @@ function showScene(name) {
 let cueList = [], curWordTotal = 0;
 function setupCues(sceneName, plain) {
   const scene = document.querySelector(`#screen .scene[data-scene="${sceneName}"]`);
-  cueList = scene ? Array.from(scene.querySelectorAll('.cue')).map(el => ({ el, at: parseFloat(el.dataset.at) || 0 })) : [];
+  cueList = scene ? Array.from(scene.querySelectorAll('.cue'))
+    .map(el => ({ el, at: parseFloat(el.dataset.at) || 0 }))
+    .sort((a, b) => a.at - b.at) : [];
   curWordTotal = (plain.match(/[^\s]+/g) || []).length;
+  hideFocusMarker();
   if (scene) {
     scene.classList.remove('has-focus');
     scene.querySelectorAll('.cue').forEach(c => c.classList.remove('focus'));
@@ -419,6 +472,7 @@ function driveVisual(f) {
     });
     const scene = cueList[0]?.el?.closest('.scene');
     if (scene) scene.classList.toggle('has-focus', active >= 0);
+    if (active >= 0) pointFocusMarker(cueList[active].el); else hideFocusMarker();
   }
   if (GRAPH && GRAPH.enabled && currentScene === GRAPH.scene) graphProgress(f);
   if (WIDGET && WIDGET.enabled && currentScene === WIDGET.scene && widgetAPI && widgetAPI.setProgress) {
@@ -454,7 +508,7 @@ function calibrateViz(absWord) {
    1b. Generic interactive gap graph (built from GRAPH config)
    ========================================================= */
 let SVG, GFN, GVW = 560, GVH = 360, GPADL = 50, GPADR = 14, GPADT = 16, GPADB = 30, GPLOTW, GPLOTH;
-let gapSeg, capTop, capBot, dotWrong, dotReal;
+let gapSeg, capTop, capBot, dotWrong, dotReal, realCurve;
 const LN10 = Math.log(10);
 function gel(name, attrs, parent, text) {
   const e = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -551,11 +605,16 @@ function buildGraph() {
   // real curve
   let cd = '';
   for (const [xv, yv] of pts) cd += (cd ? 'L' : 'M') + gsx(xv).toFixed(1) + ',' + gsy(yv).toFixed(1) + ' ';
-  gel('path', { d: cd, class: 'curve' });
+  realCurve = gel('path', { d: cd, class: 'curve cue', 'data-at': '.50',
+    'data-cue-label': 'Required relationship' });
 
   // cursor elements
-  gapSeg = gel('line', { class: 'gap-seg' }); capTop = gel('line', { class: 'gap-cap' }); capBot = gel('line', { class: 'gap-cap' });
-  dotWrong = gel('circle', { class: 'dot-wrong', r: 4 }); dotReal = gel('circle', { class: 'dot-real', r: 5.5 });
+  gapSeg = gel('line', { class: 'gap-seg cue', 'data-at': '.76',
+    'data-cue-label': 'Compare these values' });
+  capTop = gel('line', { class: 'gap-cap' }); capBot = gel('line', { class: 'gap-cap' });
+  dotWrong = gel('circle', { class: 'dot-wrong cue', r: 4, 'data-at': '.18',
+    'data-cue-label': 'Your response' });
+  dotReal = gel('circle', { class: 'dot-real', r: 5.5 });
 
   $('xSlider').addEventListener('input', e => setX(parseFloat(e.target.value)));
   let dragging = false;
@@ -812,20 +871,18 @@ async function submitRevisedResponse() {
   }
   const button = $('retrySubmit');
   const fallback = localRetryEvaluation(value);
+  const controller = new AbortController();
+  const feedbackTimer = setTimeout(() => controller.abort(), 20000);
   if (button) { button.disabled = true; button.textContent = 'Checking…'; }
   let result = fallback;
   try {
     const response = await fetch('/api/retry-feedback', {
-      method:'POST', headers:{'Content-Type':'application/json'},
+      method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
       body:JSON.stringify({
         prompt: RETRY.prompt,
         canonical_answer: RETRY.canonical_answer,
         accepted_answers: RETRY.accepted_answers,
-        answer_kind: RETRY.answer_kind,
-        numeric_answer: RETRY.numeric_answer,
-        numeric_tolerance: RETRY.numeric_tolerance,
         student_response: value,
-        knowledge_component: RETRY.knowledge_component,
         fallback_verdict: fallback.verdict
       })
     });
@@ -835,6 +892,7 @@ async function submitRevisedResponse() {
   } catch (error) {
     result = fallback;
   } finally {
+    clearTimeout(feedbackTimer);
     if (button) { button.disabled = false; button.textContent = 'Check response'; }
   }
   revisedResponse = value;
