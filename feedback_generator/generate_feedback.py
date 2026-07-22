@@ -1115,6 +1115,12 @@ knowledge component that made the answer correct. Do not diagnose an error, repe
 solution step by step, switch to a new problem, create a worked-example sequence, ask a quiz, add
 Reveal, or add transfer practice. Return only the requested strict JSON.
 
+Match the exact scope of the question. If it asks only for a first step, method, setup,
+representation, or identification, stop after explaining that requested step. Do not continue to
+evaluate the transformed expression, solve the full problem, or reveal a final value unless the
+question explicitly asks for that result. End with a short scope cue such as "This is the requested
+first step; evaluation comes afterward" when that distinction helps prevent over-solving.
+
 The output uses the same player layout as incorrect feedback: a left demonstration area and a
 right narration/audio panel. Put only compact visual evidence on the left. If the knowledge is
 genuinely visualizable, use one clear aligned equation, mapping diagram, number line, structural
