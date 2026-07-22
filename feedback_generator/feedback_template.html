@@ -749,7 +749,7 @@ let voiceOn = true, subtitleOn = false, playing = false, stepIdx = 0;
 let currentAudio = null, audioRAF = null, fallbackTimer = null;
 function setAudioSrcBadge(kind) {
   const b = $('audioSrc');
-  if (kind === 'studio') { b.textContent = '🎙 Studio TTS'; b.classList.add('studio'); }
+  if (kind === 'studio') { b.textContent = '🎙 OpenAI AI voice'; b.classList.add('studio'); }
   else { b.textContent = 'Browser TTS'; b.classList.remove('studio'); }
 }
 function stopAudioOnly() {

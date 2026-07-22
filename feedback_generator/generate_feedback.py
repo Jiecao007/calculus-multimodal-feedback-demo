@@ -1118,8 +1118,8 @@ Reveal, or add transfer practice. Return only the requested strict JSON.
 Match the exact scope of the question. If it asks only for a first step, method, setup,
 representation, or identification, stop after explaining that requested step. Do not continue to
 evaluate the transformed expression, solve the full problem, or reveal a final value unless the
-question explicitly asks for that result. End with a short scope cue such as "This is the requested
-first step; evaluation comes afterward" when that distinction helps prevent over-solving.
+question explicitly asks for that result. When useful, end with a short scope cue such as "This is
+the requested first step" without discussing later work.
 
 The output uses the same player layout as incorrect feedback: a left demonstration area and a
 right narration/audio panel. Put only compact visual evidence on the left. If the knowledge is
@@ -1127,7 +1127,9 @@ genuinely visualizable, use one clear aligned equation, mapping diagram, number 
 comparison, or simple SVG. If a picture would be artificial, use one compact structural/text
 explanation instead. `display_html` must contain 1–3 `cue reveal` targets with increasing
 `data-at` values and concise `data-cue-label` attributes, so the player's Look-here pointer can
-follow the narration. Do not put a cue around the entire card.
+follow the narration. Place each `data-at` at the approximate fraction of the narration where its
+target is first discussed (phrase-start word index divided by total narration words), and keep the
+targets in spoken order. Do not put a cue around the entire card.
 
 Write `narration` for speech in 28–55 words. Start by congratulating the learner, then explain
 the general knowledge and why the visible representation demonstrates it. Do not read a long
