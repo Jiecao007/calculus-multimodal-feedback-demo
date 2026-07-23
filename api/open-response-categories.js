@@ -38,6 +38,11 @@ export const OPEN_RESPONSE_CATEGORIES = Object.freeze({
 });
 
 const CATEGORY_IDS = Object.freeze(Object.keys(OPEN_RESPONSE_CATEGORIES));
+export const UNCATEGORIZED_OPEN_RESPONSE = 'other_uncategorized';
+const CLASSIFIER_CATEGORY_IDS = Object.freeze([
+  ...CATEGORY_IDS,
+  UNCATEGORIZED_OPEN_RESPONSE,
+]);
 const CLASSIFICATION_TTL_MS = 10 * 60 * 1000;
 const classificationCache = new Map();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,7 +79,8 @@ export function fallbackOpenResponseCategory(response) {
   ) {
     return 'answer_is_one';
   }
-  return 'unknown_or_irrelevant';
+  const mathematicalSignal = /\b(limit|base|exponent|infinity|indeterminate|converge|diverge|approach|log|ln|power|form|expression)\b|[∞^]/.test(text);
+  return mathematicalSignal ? UNCATEGORIZED_OPEN_RESPONSE : 'unknown_or_irrelevant';
 }
 
 async function classifyWithOpenAI(response) {
@@ -116,7 +122,7 @@ async function classifyWithOpenAI(response) {
       }
     });
   });
-  return CATEGORY_IDS.includes(parsed.category) ? parsed.category : null;
+  return CLASSIFIER_CATEGORY_IDS.includes(parsed.category) ? parsed.category : null;
 }
 
 export async function classifyOpenResponse(response) {
@@ -149,5 +155,5 @@ export async function resolveCategorizedOpenResponseRoute(problem, studentRespon
   if (problem?.id !== CATEGORIZED_OPEN_RESPONSE_QUESTION_ID) return null;
   const classification = await classifyOpenResponse(studentResponse);
   const template = OPEN_RESPONSE_CATEGORIES[classification.category];
-  return { ...classification, ...template };
+  return template ? { ...classification, ...template } : classification;
 }
