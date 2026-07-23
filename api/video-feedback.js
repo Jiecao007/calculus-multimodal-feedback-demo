@@ -4,6 +4,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveCategorizedOpenResponseRoute } from './open-response-categories.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
@@ -128,12 +129,17 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
     throw new Error('Missing problem or selectedIndex');
   }
 
-  const cacheKey = feedbackCacheKey(problem, selectedIndex, studentResponse);
-  const feedbackMode = isCorrectResponse(problem, selectedIndex, studentResponse)
+  const categoryRoute = await resolveCategorizedOpenResponseRoute(problem, studentResponse);
+  const cacheKey = categoryRoute?.cacheKey || feedbackCacheKey(problem, selectedIndex, studentResponse);
+  const feedbackMode = categoryRoute?.feedbackMode || (isCorrectResponse(problem, selectedIndex, studentResponse)
     ? 'correct'
-    : 'incorrect';
+    : 'incorrect');
   const cached = await readCachedFeedback(cacheKey, feedbackMode);
-  if (cached) return cached;
+  if (cached) {
+    return categoryRoute
+      ? { ...cached, responseCategory: categoryRoute.category }
+      : cached;
+  }
 
   if (inFlightGenerations.has(cacheKey)) {
     return inFlightGenerations.get(cacheKey);
@@ -142,14 +148,17 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
   const generation = generateAndCacheFeedback({
     problem,
     selectedIndex,
-    studentResponse,
+    studentResponse: categoryRoute?.example || studentResponse,
     cacheKey,
     feedbackMode,
   });
   inFlightGenerations.set(cacheKey, generation);
 
   try {
-    return await generation;
+    const generated = await generation;
+    return categoryRoute
+      ? { ...generated, responseCategory: categoryRoute.category }
+      : generated;
   } finally {
     inFlightGenerations.delete(cacheKey);
   }
@@ -158,12 +167,13 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
 export async function needsVideoFeedbackGeneration({ problem, selectedIndex, studentResponse } = {}) {
   if (!problem || selectedIndex == null) return false;
 
-  const cacheKey = feedbackCacheKey(problem, selectedIndex, studentResponse);
+  const categoryRoute = await resolveCategorizedOpenResponseRoute(problem, studentResponse);
+  const cacheKey = categoryRoute?.cacheKey || feedbackCacheKey(problem, selectedIndex, studentResponse);
   if (inFlightGenerations.has(cacheKey)) return false;
 
-  const feedbackMode = isCorrectResponse(problem, selectedIndex, studentResponse)
+  const feedbackMode = categoryRoute?.feedbackMode || (isCorrectResponse(problem, selectedIndex, studentResponse)
     ? 'correct'
-    : 'incorrect';
+    : 'incorrect');
   return !(await readCachedFeedback(cacheKey, feedbackMode));
 }
 

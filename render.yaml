@@ -19,6 +19,10 @@ services:
         value: "20000"
       - key: CORRECT_FEEDBACK_MODEL
         value: gpt-5.5
+      - key: OPEN_RESPONSE_CLASSIFIER_MODEL
+        value: gpt-4.1-mini
+      - key: OPEN_RESPONSE_CLASSIFIER_TIMEOUT_MS
+        value: "20000"
       - key: FEEDBACK_CACHE_DIR
         value: /tmp/feedback-cache
       - key: DEMO_API_LIMIT
