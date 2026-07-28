@@ -14,6 +14,21 @@ The generated standalone feedback HTML is embedded back into the platform with
 an iframe. The long pedagogical prompt, spec authoring rules, template assembly,
 and reveal-gated feedback player come from the original Python generator.
 
+For open responses, the endpoint now uses a hybrid adaptive pipeline:
+
+1. A fast diagnostic call selects a misconception route and authors only a compact,
+   response-specific Section 1 grounded in the student's exact words.
+2. Sections 2-4, their interaction, and their studio audio are reused from a pre-generated
+   route pack whenever one is configured.
+3. The server composes the adaptive Section 1 with that route pack and saves the complete
+   final HTML under a cache key derived from the question, normalized student response, and
+   feedback design version. Repeating the same response returns the saved final feedback.
+
+If a question has no matching pre-generated route pack, the existing full generator is used as
+a fallback, and that result is still composed and cached. Because Section 1 narration changes at
+runtime, it uses the player's browser-TTS fallback; pre-generated later sections retain their
+embedded OpenAI audio.
+
 ## Run Locally
 
 Install Node dependencies:
@@ -74,8 +89,10 @@ limits and indeterminate forms.
 ## Important Files
 
 - `feedback_generator/generate_feedback.py`: original Python generator
+- `feedback_generator/classify_open_response.py`: real-time route selection and Section 1 diagnosis
 - `feedback_generator/feedback_template.html`: original generated-player template
 - `api/video-feedback.js`: Node bridge that invokes the Python generator
+- `api/open-response-categories.js`: misconception routes and local diagnostic fallback
 - `src/components/VideoFeedbackPlayer.jsx`: iframe embed for generated feedback HTML
 
 ## Notes
@@ -105,8 +122,8 @@ the `/api/*` routes, and installs the Python feedback generator.
 
 The tracked `feedback_cache_seed/` directory contains deployable pre-generated feedback. On a
 cache miss, the server checks this directory after the runtime cache, so demo responses can load
-immediately after each deployment. Entries from older design versions are ignored. New runtime
-cache entries are written to `FEEDBACK_CACHE_DIR`. The default Render configuration uses ephemeral
-storage; periodically promote curated runtime entries into `feedback_cache_seed/`, or attach a
-persistent disk and point `FEEDBACK_CACHE_DIR` at its mount path if generated cache must survive
-redeploys.
+immediately after each deployment. Design-version-3 entries remain valid as reusable route packs;
+composed response-specific feedback is stored as design version 4. New runtime cache entries are
+written to `FEEDBACK_CACHE_DIR`. The default Render configuration uses ephemeral storage;
+periodically promote curated route packs into `feedback_cache_seed/`, or attach a persistent disk
+and point `FEEDBACK_CACHE_DIR` at its mount path if generated final feedback must survive redeploys.

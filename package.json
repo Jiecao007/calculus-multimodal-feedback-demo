@@ -10,7 +10,8 @@
     "dev:all": "concurrently -k -n api,web -c blue,magenta \"node server.js\" \"vite\"",
     "build": "vite build",
     "preview": "vite preview",
-    "rebuild-questions": "python3 scripts/build_questions.py"
+    "rebuild-questions": "python3 scripts/build_questions.py",
+    "test": "node --test"
   },
   "dependencies": {
     "cors": "^2.8.5",
