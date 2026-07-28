@@ -58,7 +58,8 @@ test('adaptive composition safely injects exact response evidence and replaces o
   assert.ok(html.includes('I think the limit is 1 \\u003cscript\\u003e'));
   assert.ok(!html.includes('I think the limit is 1 <script>alert'));
   assert.match(html, /const STEPS = \[\{"scene": "s1"/);
-  assert.match(html, /panel\.insertBefore\(root, narration \|\| panel\.firstChild\)/);
+  assert.ok(!html.includes('adaptive-s1'));
+  assert.ok(!html.includes('panel.insertBefore'));
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
   assert.ok(scripts.length > 0);
   scripts.forEach((script) => assert.doesNotThrow(() => new Function(script)));
@@ -71,14 +72,14 @@ test('first request saves an adaptive final feedback and the second request hits
 
   const generated = await handleVideoFeedback(payload);
   assert.equal(generated.cached, false);
-  assert.equal(generated.designVersion, 4);
+  assert.equal(generated.designVersion, 5);
   assert.equal(generated.cacheRole, 'adaptive-final-feedback');
   assert.equal(generated.responseCategory, 'answer_is_one');
   assert.ok(generated.html.includes('The limit is one.'));
 
   const cacheKey = adaptiveFeedbackCacheKey(problem, 0, studentResponse);
   const saved = JSON.parse(await fs.readFile(path.join(testCacheDir, `${cacheKey}.json`), 'utf8'));
-  assert.equal(saved.designVersion, 4);
+  assert.equal(saved.designVersion, 5);
   assert.equal(saved.cacheRole, 'adaptive-final-feedback');
 
   const cached = await handleVideoFeedback(payload);
@@ -95,7 +96,7 @@ test('an uncategorized free response can reuse its exact legacy seed as the base
   assert.equal(generated.cached, false);
   assert.equal(generated.feedbackMode, 'correct');
   assert.equal(generated.responseCategory, 'other_uncategorized');
-  assert.equal(generated.designVersion, 4);
+  assert.equal(generated.designVersion, 5);
   assert.ok(generated.html.includes('Response matches the target'));
 });
 
@@ -106,7 +107,7 @@ test('a correct form plus a conflicting limit value receives the four-section mi
 
   assert.equal(generated.responseCategory, 'correct_form_with_value_confusion');
   assert.equal(generated.feedbackMode, 'incorrect');
-  assert.equal(generated.designVersion, 4);
+  assert.equal(generated.designVersion, 5);
   assert.ok(generated.html.includes(studentResponse));
   assert.ok(generated.html.includes('You correctly identified the expression'));
   assert.match(generated.html, /const STEPS = \[\{"scene": "s1"[\s\S]*\{"scene": "s4"/);

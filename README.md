@@ -123,7 +123,7 @@ the `/api/*` routes, and installs the Python feedback generator.
 The tracked `feedback_cache_seed/` directory contains deployable pre-generated feedback. On a
 cache miss, the server checks this directory after the runtime cache, so demo responses can load
 immediately after each deployment. Design-version-3 entries remain valid as reusable route packs;
-composed response-specific feedback is stored as design version 4. New runtime cache entries are
+composed response-specific feedback is stored as design version 5. New runtime cache entries are
 written to `FEEDBACK_CACHE_DIR`. The default Render configuration uses ephemeral storage;
 periodically promote curated route packs into `feedback_cache_seed/`, or attach a persistent disk
 and point `FEEDBACK_CACHE_DIR` at its mount path if generated final feedback must survive redeploys.

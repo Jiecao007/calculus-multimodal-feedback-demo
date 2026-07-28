@@ -21,7 +21,7 @@ const inFlightGenerations = new Map();
 // Route packs are the existing pre-generated players. Adaptive final feedback adds a
 // response-specific Section 1 on top of a route pack, so it has its own cache version.
 const ROUTE_PACK_DESIGN_VERSION = 3;
-const ADAPTIVE_FEEDBACK_DESIGN_VERSION = 4;
+const ADAPTIVE_FEEDBACK_DESIGN_VERSION = 5;
 
 function selectedOption(problem, selectedIndex) {
   if (problem?.type === 'free-response') return problem?.freeResponseOption;
@@ -148,22 +148,6 @@ function runPython(args, env) {
   });
 }
 
-const ADAPTIVE_SECTION_ONE_CSS = `
-  .adaptive-s1 { display:grid; gap:10px; padding:12px; border:1px solid #c7d2fe;
-    border-radius:10px; background:#f8faff; }
-  .adaptive-s1[hidden] { display:none; }
-  .adaptive-s1__headline { font-size:1.08rem; font-weight:850; color:var(--c-text); }
-  .adaptive-s1__quote { margin:0; padding:10px 12px; border-left:4px solid var(--c-warn);
-    border-radius:8px; background:#fffbeb; color:#78350f; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .adaptive-s1__grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:9px; }
-  .adaptive-s1__item { padding:10px 11px; border:1px solid var(--c-border); border-radius:9px; background:#fff; }
-  .adaptive-s1__item strong { display:block; margin-bottom:3px; color:var(--c-btn); font-size:.75rem;
-    text-transform:uppercase; letter-spacing:.04em; }
-  .adaptive-s1__item--issue { border-color:#fecaca; background:#fff7f7; }
-  .adaptive-s1__item--issue strong { color:var(--c-bad); }
-  .adaptive-s1__item--bridge { border-color:#c7d2fe; background:#f8faff; }
-`;
-
 function jsonForInlineScript(value) {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -174,14 +158,14 @@ function jsonForInlineScript(value) {
 }
 
 /**
- * Add a response-specific diagnosis to the cached route player. The route's original
- * Section 1 visualization remains on the stage, while its side panel and narration are
- * grounded in the real student's evidence. Sections 2-4 and their audio are untouched.
+ * Replace only Section 1 narration in the cached route player. This deliberately leaves
+ * the original player DOM and left/right layout unchanged. The pre-generated route visual,
+ * Sections 2-4, controls, and later audio are untouched.
  */
 export function composeAdaptiveFeedbackHtml(routeHtml, diagnosis) {
   if (!routeHtml || !diagnosis) return routeHtml;
   const scriptMarker = '/* ===== optional concept dialogs';
-  if (!routeHtml.includes(scriptMarker) || !routeHtml.includes('</style>')) {
+  if (!routeHtml.includes(scriptMarker)) {
     throw new Error('Cached route pack is incompatible with adaptive Section 1 composition.');
   }
 
@@ -197,52 +181,9 @@ export function composeAdaptiveFeedbackHtml(routeHtml, diagnosis) {
   const bootstrap = `const ADAPTIVE_SECTION_ONE = ${jsonForInlineScript(safeDiagnosis)};
 (function installAdaptiveSectionOne() {
   const scene = document.querySelector('#screen .scene[data-scene="s1"]');
-  const panel = document.querySelector('.panel');
-  const narration = document.getElementById('narration');
-  if (!scene || !panel || !STEPS.length) return;
+  if (!scene || !STEPS.length) return;
   const tag = scene.querySelector('.scene-tag');
   if (tag) tag.textContent = '1 · Your response';
-  const root = document.createElement('section');
-  root.className = 'adaptive-s1';
-
-  const headline = document.createElement('div');
-  headline.className = 'adaptive-s1__headline';
-  headline.textContent = ADAPTIVE_SECTION_ONE.section1Headline;
-  root.appendChild(headline);
-
-  if (ADAPTIVE_SECTION_ONE.evidenceQuote) {
-    const quote = document.createElement('blockquote');
-    quote.className = 'adaptive-s1__quote';
-    quote.textContent = '“' + ADAPTIVE_SECTION_ONE.evidenceQuote + '”';
-    root.appendChild(quote);
-  }
-
-  const grid = document.createElement('div');
-  grid.className = 'adaptive-s1__grid';
-  function addItem(label, value, className) {
-    if (!value) return;
-    const item = document.createElement('div');
-    item.className = 'adaptive-s1__item ' + className;
-    const heading = document.createElement('strong');
-    heading.textContent = label;
-    const body = document.createElement('span');
-    body.textContent = value;
-    item.append(heading, body);
-    grid.appendChild(item);
-  }
-  addItem('What is working', ADAPTIVE_SECTION_ONE.productivePart, '');
-  addItem('First issue to address', ADAPTIVE_SECTION_ONE.firstDecisiveIssue,
-    'adaptive-s1__item--issue');
-  addItem('Use this relationship', ADAPTIVE_SECTION_ONE.teachingBridge,
-    'adaptive-s1__item--bridge');
-  if (grid.children.length) root.appendChild(grid);
-  panel.insertBefore(root, narration || panel.firstChild);
-
-  const showRouteScene = showScene;
-  showScene = function showAdaptiveScene(name) {
-    root.hidden = name !== 's1';
-    return showRouteScene(name);
-  };
 
   STEPS[0].text = ADAPTIVE_SECTION_ONE.section1Narration;
   // Only Section 1 changed. Use browser TTS for its new narration; cached studio audio
@@ -252,9 +193,7 @@ export function composeAdaptiveFeedbackHtml(routeHtml, diagnosis) {
 
 `;
 
-  return routeHtml
-    .replace('</style>', `${ADAPTIVE_SECTION_ONE_CSS}\n</style>`)
-    .replace(scriptMarker, `${bootstrap}${scriptMarker}`);
+  return routeHtml.replace(scriptMarker, `${bootstrap}${scriptMarker}`);
 }
 
 function feedbackModeFor(problem, selectedIndex, studentResponse, route) {
