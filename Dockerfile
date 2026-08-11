@@ -15,7 +15,7 @@ RUN python3 -m venv /opt/feedback-venv \
 
 # Bump this marker when Render must rebuild the application-copy layer instead of
 # reusing an older image whose dependency layers are still valid.
-ARG APP_RELEASE=version2-retry-24
+ARG APP_RELEASE=version1-and-version2-cache-25
 RUN echo "Building ${APP_RELEASE}"
 
 COPY . .
