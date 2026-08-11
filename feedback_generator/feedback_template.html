@@ -9,6 +9,7 @@
   :root {
     --c-bg: #f6f8fc; --c-card: #ffffff; --c-text: #0f172a; --c-muted: #64748b;
     --c-btn: #4f46e5; --c-ok: #15803d; --c-bad: #b91c1c; --c-warn: #d97706; --c-border: #e2e8f0;
+    --feedback-visual-height: clamp(280px, 35vw, 420px);
   }
   * { box-sizing: border-box; }
   body { margin: 0; padding: 16px; font-family: -apple-system, system-ui, "Segoe UI", Inter, sans-serif;
@@ -154,9 +155,16 @@
   .gap-readout .pill.gap { color: var(--c-warn); border-color: var(--c-warn); background: #fff7ed; }
   .hint-sm { font-size: .78rem; color: var(--c-muted); text-align: center; }
   /* mount for an LLM-authored custom interactive widget */
-  .widget-mount { width: 90%; max-width: none; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; overflow: hidden; }
-  .widget-mount > * { width: 100% !important; max-width: none !important; min-width: 0; }
-  .widget-mount svg { width: 100% !important; max-width: none !important; height: auto !important; display: block; }
+  .widget-mount { width: 100%; max-width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; overflow: visible; }
+  .widget-mount > * { width: 100% !important; max-width: 100% !important; min-width: 0; }
+  /*
+    A generated SVG may be portrait or landscape. Give every SVG one bounded viewport and let
+    preserveAspectRatio="xMidYMid meet" letterbox the drawing inside it. This prevents a portrait
+    viewBox from becoming taller than the fixed feedback screen when the left column is wide.
+  */
+  .widget-mount svg { width: 100% !important; max-width: 100% !important;
+    height: var(--feedback-visual-height) !important; max-height: var(--feedback-visual-height) !important;
+    display: block; object-fit: contain; overflow: visible; }
   .widget-mount .slider-row, .widget-mount .gap-readout { width: 100%; min-width: 0; }
   .widget-mount .gap-readout .pill { max-width: 100%; overflow-wrap: anywhere; }
   @media (max-width: 900px) {
@@ -224,8 +232,8 @@
   .player-settings summary { cursor: pointer; font-size: .76rem; font-weight: 700; width: fit-content; }
   .player-settings-body { display: grid; gap: 7px; padding-top: 8px; }
   .secondary-controls { display: flex; gap: 6px; flex-wrap: wrap; }
-  .audio-row, .voice-row { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--c-muted); flex-wrap: wrap; }
-  .voice-row select { padding: 3px 6px; font-size: .8rem; border-radius: 6px; border: 1px solid var(--c-border); background: #fff; max-width: 200px; }
+  .audio-row, .voice-row, .speed-row { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--c-muted); flex-wrap: wrap; }
+  .voice-row select, .speed-row select { padding: 3px 6px; font-size: .8rem; border-radius: 6px; border: 1px solid var(--c-border); background: #fff; max-width: 200px; }
   .audio-row .src { background: #eef2ff; color: var(--c-btn); font-weight: 700; padding: 2px 7px; border-radius: 10px; font-size: .72rem; }
   .audio-row .src.studio { background: #dcfce7; color: #166534; }
   .concepts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 9px 10px;
@@ -310,6 +318,15 @@
             <button class="ctrl sec" id="muteBtn">🔊 Sound</button>
           </div>
           <div class="audio-row">Source: <span class="src" id="audioSrc">—</span></div>
+          <div class="speed-row">Speed:
+            <select id="speedSelect" aria-label="Narration speed">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </div>
           <div class="voice-row">Voice: <select id="voiceSelect"></select></div>
         </div>
       </details>
@@ -327,6 +344,7 @@ const GRAPH = {{GRAPH_JSON}};
 const WIDGET = {{WIDGET_JSON}};    // custom LLM-authored interactive widget, or {enabled:false}
 const TRANSFER = {{TRANSFER_JSON}};
 const RETRY = {{RETRY_JSON}};
+const FEEDBACK_MODEL = {{FEEDBACK_MODEL_JSON}};
 const AUDIO = {{AUDIO_JSON}};      // { "0": "data:audio/...;base64,...", ... } or {}
 const GATE_LAST = {{GATE_JSON}};   // true => the final step is gated behind a reveal
 
@@ -480,7 +498,10 @@ function driveVisual(f) {
   }
   if (curWordTotal) paintWord(Math.min(curWordTotal - 1, Math.floor(f * curWordTotal)));
 }
-function estDur(plain) { const w = (plain.match(/[^\s]+/g) || []).length; return Math.min(16000, Math.max(2000, w * 380)); }
+function estDur(plain) {
+  const w = (plain.match(/[^\s]+/g) || []).length;
+  return Math.min(32000, Math.max(1000, (w * 380) / playbackRate));
+}
 
 /* ===== estimated timeline (used only when there's no audio file) ===== */
 let vizAF = null, vizDur = 0, vizFromF = 0, vizT0 = 0, vizCurF = 0;
@@ -601,19 +622,23 @@ function buildGraph() {
     gel('line', { x1: GPADL, y1: gsy(GRAPH.trueLimitValue), x2: GVW - GPADR, y2: gsy(GRAPH.trueLimitValue), class: 'limit-line' });
   }
   // wrong constant line (student's claim) — red
-  gel('line', { x1: GPADL, y1: gsy(GRAPH.wrongValue), x2: GVW - GPADR, y2: gsy(GRAPH.wrongValue), class: 'wrong-line' });
+  gel('line', { x1: GPADL, y1: gsy(GRAPH.wrongValue), x2: GVW - GPADR,
+    y2: gsy(GRAPH.wrongValue), class: 'wrong-line',
+    'data-semantic-role': 'student-meaning' });
   // real curve
   let cd = '';
   for (const [xv, yv] of pts) cd += (cd ? 'L' : 'M') + gsx(xv).toFixed(1) + ',' + gsy(yv).toFixed(1) + ' ';
   realCurve = gel('path', { d: cd, class: 'curve cue', 'data-at': '.50',
-    'data-cue-label': 'Required relationship' });
+    'data-cue-label': 'Required relationship',
+    'data-semantic-role': 'required-relationship' });
 
   // cursor elements
   gapSeg = gel('line', { class: 'gap-seg cue', 'data-at': '.76',
-    'data-cue-label': 'Compare these values' });
+    'data-cue-label': 'Compare these values',
+    'data-semantic-role': 'comparison-evidence' });
   capTop = gel('line', { class: 'gap-cap' }); capBot = gel('line', { class: 'gap-cap' });
   dotWrong = gel('circle', { class: 'dot-wrong cue', r: 4, 'data-at': '.18',
-    'data-cue-label': 'Your response' });
+    'data-cue-label': 'Your response', 'data-semantic-role': 'student-meaning' });
   dotReal = gel('circle', { class: 'dot-real', r: 5.5 });
 
   $('xSlider').addEventListener('input', e => setX(parseFloat(e.target.value)));
@@ -746,7 +771,16 @@ voiceSelect.addEventListener('change', () => {
    4. Players — pre-generated audio file (preferred) or browser TTS
    ========================================================= */
 let voiceOn = true, subtitleOn = false, playing = false, stepIdx = 0;
+let playbackRate = 1;
 let currentAudio = null, audioRAF = null, fallbackTimer = null;
+const speedSelect = $('speedSelect');
+speedSelect.addEventListener('change', () => {
+  const allowed = [0.5, 0.75, 1, 1.5, 2];
+  const requested = Number(speedSelect.value);
+  playbackRate = allowed.includes(requested) ? requested : 1;
+  speedSelect.value = String(playbackRate);
+  if (currentAudio) currentAudio.playbackRate = playbackRate;
+});
 function setAudioSrcBadge(kind) {
   const b = $('audioSrc');
   if (kind === 'studio') { b.textContent = '🎙 OpenAI AI voice'; b.classList.add('studio'); }
@@ -770,6 +804,9 @@ function speakFrom(fromWord, onDone) {
 function playAudioFrom(fromWord, onDone) {
   setAudioSrcBadge('studio');
   const a = new Audio(AUDIO[stepIdx]); currentAudio = a;
+  a.playbackRate = playbackRate;
+  a.preservesPitch = true;
+  a.webkitPreservesPitch = true;
   $('narration').classList.add('speaking');
   const fromF = curWordTotal ? fromWord / curWordTotal : 0;
   const done = () => { driveVisual(1); $('narration').classList.remove('speaking'); onDone && onDone(); };
@@ -800,7 +837,7 @@ function ttsFrom(fromWord, onDone) {
   try { speechSynthesis.cancel(); } catch (e) {}
   const u = new SpeechSynthesisUtterance(remaining);
   if (chosenVoice) u.voice = chosenVoice;
-  u.lang = chosenVoice ? chosenVoice.lang : 'en-US'; u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;
+  u.lang = chosenVoice ? chosenVoice.lang : 'en-US'; u.rate = playbackRate; u.pitch = 1.0; u.volume = 1.0;
   let ended = false; $('narration').classList.add('speaking');
   u.onboundary = (e) => { if (e.name && e.name !== 'word' && e.name !== 'sentence') return;
     const local = (remaining.slice(0, e.charIndex).match(/[^\s]+/g) || []).length; calibrateViz(fromWord + local); };
@@ -883,7 +920,11 @@ async function submitRevisedResponse() {
         canonical_answer: RETRY.canonical_answer,
         accepted_answers: RETRY.accepted_answers,
         student_response: value,
-        fallback_verdict: fallback.verdict
+        fallback_verdict: fallback.verdict,
+        knowledge_component: RETRY.knowledge_component,
+        feedback_stage: 'openai_section3',
+        provider: FEEDBACK_MODEL.provider,
+        model: FEEDBACK_MODEL.model
       })
     });
     if (!response.ok) throw new Error('Response feedback unavailable');

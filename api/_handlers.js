@@ -236,11 +236,29 @@ Produce the JSON now.`;
   }
 }
 
-const RETRY_FEEDBACK_SYSTEM = `Judge the student's response against the question and accepted answers.
+const RETRY_FEEDBACK_SYSTEM = `Judge the student's response against the full original question and accepted answers.
 Return JSON only: {"verdict":"correct|partial|incorrect","feedback":"..."}.
-Allow equivalent math or wording. Feedback must be one sentence, at most 15 words, beginning with Correct., Partly correct., or Not quite. If not correct, give one cue without revealing the answer.`;
+Allow equivalent math or wording. Respond directly to what the student actually wrote; never return
+a verdict alone or generic canned feedback. If the student says they do not know, briefly identify
+what their response has not explained yet. Begin with Correct., Partly correct., or Not quite.
+For stage openai_section2_retry, compare the original response with the revised response. The learner
+must supply both a revised answer and a brief explanation of what changed in their reasoning. Return
+correct only when the revised answer is correct or equivalent and the explanation reflects appropriate
+reasoning. Return partial when the answer is right or moving in the right direction but the reasoning is
+missing, incomplete, or has one remaining issue. Return incorrect when the answer or central reasoning is
+materially wrong. For correct, name specifically what was fixed. For partial or incorrect, identify one
+remaining mathematical hinge without revealing the answer, and tell the learner to review the worked
+example next. Keep this stage to at most 28 words.
+For stage openai_section3, feedback may use up to 24 words. If the response is not correct, name the
+most specific mathematical role, value, condition, or relation to reconsider, then invite another
+attempt with "Try again." or one short diagnostic question. Prefer a cue such as "Look at f prime
+of two: what input is the derivative evaluated at?" over generic advice such as "consider where the
+variable is directed." Do not reveal the answer. For other stages, keep feedback to at most 15 words.`;
 
-function explicitRetryVerdict(verdict, feedback = '') {
+// `openai_section2_retry` is the first retry in OpenAI Version 2. The generated HTML already
+// contains all later sections; this call judges the learner's revised answer and reasoning.
+
+function explicitRetryVerdict(verdict, feedback = '', feedbackStage = '') {
   const prefix = verdict === 'correct'
     ? 'Correct.'
     : verdict === 'partial'
@@ -251,61 +269,143 @@ function explicitRetryVerdict(verdict, feedback = '') {
   const sentence = cleaned
     ? `${cleaned.charAt(0).toUpperCase()}${cleaned.slice(1)}`
     : '';
-  return `${prefix}${sentence ? ` ${sentence}` : ''}`.slice(0, 320);
+  const openaiSection3 = feedbackStage === 'openai_section3';
+  const section2Retry = feedbackStage === 'openai_section2_retry';
+  let complete = `${prefix}${sentence ? ` ${sentence}` : ''}`;
+  let appendedRetry = false;
+  if (openaiSection3 && verdict !== 'correct' && !/[?]\s*$/.test(complete)
+      && !/\btry again\b/i.test(complete)) {
+    complete += ' Try again.';
+    appendedRetry = true;
+  }
+  if (section2Retry && verdict !== 'correct' && !/\breview\b/i.test(complete)) {
+    complete += ' Review the worked example next.';
+  }
+  const maxWords = openaiSection3 ? 24 : section2Retry ? 28 : 15;
+  const words = complete.split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return complete;
+  const shortened = appendedRetry
+    ? `${words.slice(0, maxWords - 2).join(' ').replace(/[,;:—-]+$/, '')} Try again.`
+    : words.slice(0, maxWords).join(' ').replace(/[,;:—-]+$/, '');
+  return /[.!?]$/.test(shortened) ? shortened : `${shortened}.`;
+}
+
+function retryFeedbackRuntime(payload = {}) {
+  const configuredModel = String(process.env.RETRY_FEEDBACK_MODEL || '').trim();
+  const explicitProvider = String(process.env.RETRY_FEEDBACK_PROVIDER || '').trim().toLowerCase();
+  const requestedProvider = String(payload.provider || '').trim().toLowerCase();
+  const requestedModel = String(payload.model || '').trim();
+  const inheritedProvider = String(process.env.FEEDBACK_LLM_PROVIDER || '').trim().toLowerCase();
+  const inferredProvider = configuredModel
+    ? (configuredModel.startsWith('claude-') ? 'anthropic' : 'openai')
+    : (inheritedProvider || (String(process.env.FEEDBACK_LLM_MODEL || '').startsWith('claude-')
+      ? 'anthropic'
+      : 'openai'));
+  const provider = explicitProvider
+    || (['openai', 'anthropic'].includes(requestedProvider) ? requestedProvider : '')
+    || inferredProvider;
+  const requestedMatchesProvider = requestedModel
+    && ((provider === 'anthropic' && requestedModel.startsWith('claude-'))
+      || (provider === 'openai' && !requestedModel.startsWith('claude-')));
+  const model = configuredModel || (requestedMatchesProvider ? requestedModel : '') || (provider === 'anthropic'
+    ? (process.env.FEEDBACK_LLM_MODEL || 'claude-opus-5')
+    : 'gpt-4.1-mini');
+  return { provider, model };
+}
+
+async function generateAnthropicRetryFeedback(model, userContent, timeout) {
+  const apiKey = process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
+  if (!apiKey) throw new Error('Claude retry feedback requires an API key');
+  const baseURL = String(process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com')
+    .replace(/\/+$/, '');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(`${baseURL}/v1/messages`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 100,
+        system: RETRY_FEEDBACK_SYSTEM,
+        messages: [{ role: 'user', content: userContent }],
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Claude retry feedback returned HTTP ${response.status}`);
+    }
+    const result = await response.json();
+    return (result.content || [])
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text || '')
+      .join('\n');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function handleRetryFeedback(payload = {}) {
   const fallbackVerdict = ['correct', 'partial', 'incorrect'].includes(payload.fallback_verdict)
     ? payload.fallback_verdict
     : 'incorrect';
-  const fallbackResponse = () => ({
+  const unavailableResponse = () => ({
+    generated: false,
     verdict: fallbackVerdict,
-    feedback: explicitRetryVerdict(fallbackVerdict, fallbackVerdict === 'correct'
-      ? 'Your response matches the key relationship.'
-      : fallbackVerdict === 'partial'
-        ? 'Check the remaining role or condition.'
-        : 'Recheck the worked example’s key relationship.'),
+    feedback: 'Live feedback is temporarily unavailable. Please try again.',
   });
-  const openai = getClient();
-  if (!openai) return fallbackResponse();
-
   const configuredTimeout = Number.parseInt(process.env.RETRY_FEEDBACK_TIMEOUT_MS || '20000', 10);
   const timeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0
     ? configuredTimeout
     : 20000;
-  const retryModel = process.env.RETRY_FEEDBACK_MODEL || 'gpt-4.1-mini';
-  const isGpt5Family = /^gpt-5(?:[.-]|$)/i.test(retryModel);
-  const generationOptions = isGpt5Family
-    ? { reasoning_effort: 'minimal', max_completion_tokens: 256 }
-    : { temperature: 0, max_tokens: 60 };
-  let completion;
+  const runtime = retryFeedbackRuntime(payload);
+  const userContent = JSON.stringify({
+    original_question: String(payload.question_context || payload.prompt || '').slice(0, 2000),
+    original_response: String(payload.original_response || '').slice(0, 800),
+    retry_prompt: String(payload.prompt || '').slice(0, 600),
+    answers: [
+      String(payload.canonical_answer || '').slice(0, 240),
+      ...(Array.isArray(payload.accepted_answers)
+        ? payload.accepted_answers.slice(0, 8).map((value) => String(value).slice(0, 160))
+        : []),
+    ].filter(Boolean),
+    revised_response_and_reasoning: String(payload.student_response || '').slice(0, 1200),
+    knowledge_component: String(payload.knowledge_component || '').slice(0, 240),
+    stage: String(payload.feedback_stage || '').slice(0, 40),
+  });
+  let raw;
   try {
-    completion = await openai.chat.completions.create({
-      model: retryModel,
-      ...generationOptions,
-      messages: [
-        { role: 'system', content: RETRY_FEEDBACK_SYSTEM },
-        { role: 'user', content: JSON.stringify({
-          q: String(payload.prompt || '').slice(0, 600),
-          answers: [
-            String(payload.canonical_answer || '').slice(0, 240),
-            ...(Array.isArray(payload.accepted_answers)
-              ? payload.accepted_answers.slice(0, 8).map((value) => String(value).slice(0, 160))
-              : []),
-          ].filter(Boolean),
-          response: String(payload.student_response || '').slice(0, 500),
-        }) },
-      ],
-    }, {
-      timeout,
-      maxRetries: 0,
-    });
+    if (runtime.provider === 'anthropic') {
+      raw = await generateAnthropicRetryFeedback(runtime.model, userContent, timeout);
+    } else {
+      const openai = getClient();
+      if (!openai) return unavailableResponse();
+      const isGpt5Family = /^gpt-5(?:[.-]|$)/i.test(runtime.model);
+      const generationOptions = isGpt5Family
+        ? { reasoning_effort: 'low', max_completion_tokens: 256 }
+        : { temperature: 0, max_tokens: 60 };
+      const completion = await openai.chat.completions.create({
+        model: runtime.model,
+        ...generationOptions,
+        messages: [
+          { role: 'system', content: RETRY_FEEDBACK_SYSTEM },
+          { role: 'user', content: userContent },
+        ],
+      }, {
+        timeout,
+        maxRetries: 0,
+      });
+      raw = completion.choices[0]?.message?.content || '';
+    }
   } catch (error) {
-    console.warn(`retry feedback model unavailable; using local fallback: ${error.message}`);
-    return fallbackResponse();
+    console.warn(`${runtime.provider} retry feedback model unavailable: ${error.message}`);
+    return unavailableResponse();
   }
 
-  const raw = completion.choices[0]?.message?.content || '';
   const cleaned = raw.replace(/```(?:json)?/gi, '').trim();
   const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
   try {
@@ -315,8 +415,12 @@ export async function handleRetryFeedback(payload = {}) {
       : fallbackVerdict;
     const feedback = String(parsed.feedback || '').trim();
     if (!feedback) throw new Error('Empty retry feedback');
-    return { verdict, feedback: explicitRetryVerdict(verdict, feedback) };
+    return {
+      generated: true,
+      verdict,
+      feedback: explicitRetryVerdict(verdict, feedback, String(payload.feedback_stage || '')),
+    };
   } catch {
-    return fallbackResponse();
+    return unavailableResponse();
   }
 }

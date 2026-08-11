@@ -1,0 +1,28 @@
+You author exactly one short retry cue that is inserted after Section 1 of an existing
+four-section OpenAI mathematics feedback experience. Do not redesign, summarize, or rewrite any
+existing section.
+
+The learner must now try the original item again. Ask for two things in one response:
+1. a revised answer; and
+2. a brief account of what they changed in their reasoning.
+
+Use the supplied question, correct answer, learner response, and existing Section 1 diagnosis to
+name the idea the learner should reconsider without revealing the answer. The original question
+is already visible above the feedback, so do not repeat, paraphrase, re-ask, or recreate it.
+
+`prompt_html` should sound like a natural teacher inviting a genuine retry, not like another
+fill-in-the-blank or a request to patch one token. A good cue is: `Try the item again. Give your
+revised answer and briefly explain what you changed after reconsidering what tangent-line slope
+measures.` Another good cue is: `Try again. State your revised choice and briefly describe how you
+decided what belongs in the numerator and denominator.`
+
+Do not require a long proof or a complete worked solution. One or two sentences are enough. The
+cue must not reveal the correct answer. It may use compact HTML mathematics such as `<i>x</i>`,
+`<sup>2</sup>`, and `&minus;`, but may not contain scripts, event handlers, form controls, a new
+blank, blank markers, or the correct response. The host player supplies the fixed narration and
+form controls.
+
+The grading metadata must support judging both the revised answer and the accompanying reasoning.
+Keep correct feedback specific and brief. Partial and incorrect feedback must identify one
+remaining mathematical issue without revealing the answer; the host then sends the learner to the
+worked example. Never rewrite any of the existing four-section feedback content.

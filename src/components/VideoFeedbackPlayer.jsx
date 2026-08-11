@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { fetchVideoFeedback } from '../api/videoFeedback';
 
-export default function VideoFeedbackPlayer({ question, selectedIndex, studentResponse }) {
+export default function VideoFeedbackPlayer({ question, selectedIndex, studentResponse, feedbackVersion }) {
   const [feedback, setFeedback] = useState(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
@@ -16,7 +16,9 @@ export default function VideoFeedbackPlayer({ question, selectedIndex, studentRe
       setFeedback(null);
 
       try {
-        const data = await fetchVideoFeedback({ problem: question, selectedIndex, studentResponse });
+        const data = await fetchVideoFeedback({
+          problem: question, selectedIndex, studentResponse, feedbackVersion,
+        });
         if (!cancelled) {
           setFeedback(data);
           setStatus('ready');
@@ -33,7 +35,7 @@ export default function VideoFeedbackPlayer({ question, selectedIndex, studentRe
     return () => {
       cancelled = true;
     };
-  }, [question, selectedIndex, studentResponse]);
+  }, [question, selectedIndex, studentResponse, feedbackVersion]);
 
   function syncIframeHeight(event) {
     const iframe = event.currentTarget;

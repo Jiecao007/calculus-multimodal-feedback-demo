@@ -8,6 +8,12 @@ const MIN_AFTER_ALL_HINTS = 1; // 10 - 3*3 = 1
 let __mid = 0;
 const nextId = () => ++__mid;
 
+const normalizeAnswer = (value) => String(value ?? '')
+  .trim()
+  .toLowerCase()
+  .replace(/[−–—]/g, '-')
+  .replace(/[$\\{}\s]/g, '');
+
 const greetingFor = (problem) => {
   const skill = problem?.skill || 'this calculus skill';
   return {
@@ -98,11 +104,11 @@ export default function useTutorSession({ questions }) {
     if (!isFreeResponse && cur.selectedIndex == null) return;
     if (isFreeResponse && !cur.textAnswer?.trim()) return;
 
-    const normalizedAnswer = cur.textAnswer?.trim().toLowerCase();
+    const normalizedAnswer = normalizeAnswer(cur.textAnswer);
     const acceptedAnswers = currentQuestion.answer?.accepted || [currentQuestion.answer?.value].filter(Boolean);
     const isCorrect = isFreeResponse
       ? acceptedAnswers.some((answer) => {
-        const normalizedAccepted = String(answer).trim().toLowerCase();
+        const normalizedAccepted = normalizeAnswer(answer);
         return normalizedAnswer === normalizedAccepted || normalizedAnswer.includes(normalizedAccepted);
       })
       : cur.selectedIndex === currentQuestion.correctIndex;

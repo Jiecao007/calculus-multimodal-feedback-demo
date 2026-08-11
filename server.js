@@ -145,6 +145,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const PORT = process.env.PORT || 3002;
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Learnvia Chatbot API → http://localhost:${PORT}`);
+const HOST = process.env.HOST || '127.0.0.1';
+app.listen(PORT, HOST, () => {
+  console.log(`Learnvia Chatbot API → http://${HOST}:${PORT}`);
 });

@@ -165,6 +165,107 @@ a:hover { text-decoration: underline; }
   transform: translateY(-1px);
 }
 
+.topbar__version {
+  display: grid;
+  gap: 1px;
+  padding: 7px 12px;
+  border: 1px solid #a5b4fc;
+  border-radius: var(--radius);
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.topbar__version span {
+  color: #6366f1;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.version-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.64);
+  backdrop-filter: blur(8px);
+}
+
+.version-modal__dialog {
+  width: min(760px, 100%);
+  padding: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 28px 80px rgba(15, 23, 42, 0.28);
+}
+
+.version-modal__eyebrow {
+  color: #4f46e5;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.version-modal__dialog h2 {
+  margin: 6px 0 4px;
+  font-size: 28px;
+  letter-spacing: -.03em;
+}
+
+.version-modal__dialog > p {
+  margin: 0 0 22px;
+  color: var(--color-text-muted);
+}
+
+.version-modal__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.version-card {
+  display: grid;
+  gap: 10px;
+  min-height: 180px;
+  padding: 20px;
+  border: 2px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  text-align: left;
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+
+.version-card:hover,
+.version-card:focus-visible {
+  border-color: #6366f1;
+  outline: none;
+  box-shadow: 0 12px 30px rgba(79, 70, 229, .14);
+  transform: translateY(-2px);
+}
+
+.version-card strong {
+  color: var(--color-text);
+  font-size: 18px;
+}
+
+.version-card__path {
+  color: #4338ca;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+@media (max-width: 680px) {
+  .version-modal__choices { grid-template-columns: 1fr; }
+  .version-modal__dialog { padding: 22px; }
+}
+
 .topbar__stats {
   display: flex;
   gap: 18px;
@@ -268,6 +369,8 @@ a:hover { text-decoration: underline; }
 }
 .pill-course { background: var(--color-accent-bg); color: #1d4ed8; border-color: #bfdbfe; }
 .pill-topic  { background: #eef2ff;             color: #4338ca; border-color: #c7d2fe; }
+.pill-ksa    { background: #eff6ff;             color: #1d4ed8; border-color: #bfdbfe; }
+.pill-section { background: #f8fafc;            color: #475569; border-color: #cbd5e1; }
 .pill-easy   { background: var(--color-success-bg); color: #15803d; border-color: #bbf7d0; }
 .pill-medium { background: var(--color-warn-bg);    color: #b45309; border-color: #fed7aa; }
 .pill-hard   { background: var(--color-danger-bg);  color: #b91c1c; border-color: #fecaca; }
@@ -344,6 +447,41 @@ a:hover { text-decoration: underline; }
   font-size: 1em;
 }
 
+.source-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.source-figures--compact {
+  grid-template-columns: 1fr;
+  margin-top: 10px;
+}
+
+.source-figure {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 10px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: white;
+}
+
+.source-figure img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+}
+
+.source-figures--compact .source-figure img {
+  max-height: 300px;
+}
+
 .qp__options {
   list-style: none;
   margin: 0;
@@ -382,7 +520,7 @@ a:hover { text-decoration: underline; }
   color: var(--color-text-muted);
   flex-shrink: 0;
 }
-.opt__text { flex: 1; }
+.opt__text { flex: 1; min-width: 0; }
 .opt__icon { flex-shrink: 0; }
 .opt__visual {
   margin: 10px 0 6px 42px;
@@ -1330,6 +1468,18 @@ a:hover { text-decoration: underline; }
 /* KaTeX overrides */
 .math-inline .katex {
   font-size: 1em;
+}
+.math-display {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0 7px;
+  text-align: center;
+}
+.math-display .katex-display {
+  margin: 0.35em 0;
 }
 .bubble--user .math-inline .katex { color: white; }
 

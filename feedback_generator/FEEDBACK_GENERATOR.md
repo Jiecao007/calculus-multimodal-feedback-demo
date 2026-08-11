@@ -1,4 +1,4 @@
-# GPT-5.5 Interactive Feedback Generator
+# Interactive Feedback Generator
 
 This tool turns a question, reference answer, knowledge points, and a student's response
 into a standalone interactive feedback player. The examples informed the instructional
@@ -13,16 +13,58 @@ It contains only the feedback experience:
 - gaze-guiding spotlight cues; and
 - a response-specific Section 3 check before Reveal.
 
-It deliberately does **not** repeat the question stem, MCQ options, correctness banner,
-or the student's response card. Those elements remain the responsibility of the host
-learning platform.
+The existing OpenAI player deliberately does **not** repeat the question stem, MCQ options,
+correctness banner, or the student's response card. Those elements remain the responsibility
+of the host learning platform. The Claude player is the exception: Section 1 includes an exact,
+uncropped response card so the error under exploration is always visible.
+
+## Claude five-section flow
+
+The Anthropic path uses the independent prompt in `claude_system_prompt.txt` and the
+independent player in `claude_feedback_template.html`. Run it with:
+
+```bash
+python3 feedback_generator/generate_feedback.py \
+  --llm anthropic \
+  --llm-model claude-opus-5 \
+  --tts none \
+  ...
+```
+
+Its incorrect-response flow is: interactive exploration of the exact student error, first
+retry, symbolic general rule plus a worked example, conditional second retry, and concise
+answer reveal. A correct first retry skips Sections 4 and 5 after the learner sees Section 3.
+OpenAI Version 1 retains its existing four-scene contract and player. When a valid Version 1
+cache exists, OpenAI Version 2 reuses its four scenes and narration clips verbatim, then uses
+`openai_immediate_correction_prompt.txt` only to author and insert one correction checkpoint.
+Only a missing Version 1 prerequisite triggers full four-section authoring. Its player is
+`openai_five_section_template.html`, which is derived from the Version 1 player; it does not read
+the Claude prompt or Claude template.
+
+To pre-generate Version 2 for every MCQ among the first ten learning-by-doing positions, run:
+
+```bash
+npm run prewarm:version2:first10
+```
+
+Claude authors and the app assembles the complete five-section HTML before any learner retry
+exists. Section 2 and Section 4 feedback are deliberately not pre-generated: after the page is
+open, each `Check response` submission calls the selected provider for one brief comment based
+on that exact response. Pedagogical wording audits are warnings used for prompt tuning; they do
+not rewrite the authored sections or discard the otherwise runnable generation. Set
+`CLAUDE_STRICT_VALIDATION=1` only when intentionally evaluating prompt compliance.
+
+Claude scenes reuse the OpenAI player's stage, controls, spacing, hidden-caption behavior, and
+amber voice-synchronized spotlight. Scene HTML is limited to compact shared math cards; verbose
+inline-styled layouts are rejected before TTS or assembly.
 
 ## Run the browser app
 
-1. Put the key in `.env`:
+1. Put one or both authoring keys in `.env`:
 
    ```text
    OPENAI_API_KEY=your_key_here
+   CLAUDE_API_KEY=your_anthropic_key_here
    ```
 
 2. Install the current OpenAI Python SDK if needed:
@@ -37,7 +79,9 @@ learning platform.
    python3 feedback_generator/feedback_app.py
    ```
 
-4. Open <http://127.0.0.1:8765>. Generated pages are saved under
+4. Open <http://127.0.0.1:8765>, then choose **GPT** or **Claude** in the Model menu.
+   GPT uses the OpenAI authoring prompt; Claude uses the independent
+   `claude_system_prompt.txt`. Generated pages are saved under
    `generated_feedback/`.
 
 Do not open `feedback_generator_ui.html` directly with a `file://` URL. The browser UI
@@ -112,6 +156,11 @@ question's actual function, diagram, region, expression, data, givens, and reque
 relationship. The student's error is added as the smallest faithful overlay. Derivative,
 instantaneous-rate, secant-slope, and difference-quotient items illustrate when a custom
 widget is usually needed to show an exact function, linked points, and a constructed secant.
+For any faithfully visualizable error, Section 1 must locate the response's mathematical meaning
+inside the representation native to that item. Depending on the problem, this may be a position,
+interval, region, curve, geometric construction, table/chart selection, event subset, mapping, or
+process state. A red formula or numeric readout alone is not a visualization. Symbolic expressions
+such as `x+a` and `f(x)+f(a)` are examples of this rule, not special-case templates.
 This is not a topic-based hard rule: the engine is selected from the marks, relationships,
 and authentic interaction the specific task requires. The generic graph is used only when
 one real function versus one explicitly claimed constant reference is sufficient.

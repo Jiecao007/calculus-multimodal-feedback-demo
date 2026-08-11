@@ -1,12 +1,28 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import QuestionPanel from './components/QuestionPanel';
 import useTutorSession from './hooks/useTutorSession';
-import demoQuestionSet from './data/demoQuestionSet';
+import learningByDoingQuestions from './data/learningByDoingQuestions.json';
 import { Sigma, Trophy, Sparkles, ExternalLink } from 'lucide-react';
 
+const FEEDBACK_VERSIONS = [
+  {
+    id: 'openai-four-section',
+    name: 'Version 1 · Learn first',
+    path: 'Detect → Learn → Correct → Reveal',
+    description: 'The current four-section OpenAI feedback path.',
+  },
+  {
+    id: 'openai-five-section',
+    name: 'Version 2 · Correct first',
+    path: 'Detect → Correct → (Learn → Re-correct → Reveal)',
+    description: 'Stops after a correct first retry; teaches and retries again only when needed.',
+  },
+];
+
 export default function App() {
+  const [feedbackVersion, setFeedbackVersion] = useState(null);
   const questions = useMemo(() => {
-    return demoQuestionSet;
+    return learningByDoingQuestions;
   }, []);
 
   const {
@@ -39,6 +55,12 @@ export default function App() {
         </div>
 
         <div className="topbar__stats">
+          {feedbackVersion && (
+            <button className="topbar__version" type="button" onClick={() => setFeedbackVersion(null)}>
+              {feedbackVersion === 'openai-five-section' ? 'Version 2' : 'Version 1'}
+              <span>Change</span>
+            </button>
+          )}
           <div className="stat">
             <Trophy size={16} className="stat__icon" />
             <div>
@@ -84,6 +106,7 @@ export default function App() {
           potentialScore={potentialScore}
           hintsUsed={state.hintsUsed}
           completed={completedIds.has(currentQuestion?.id)}
+          feedbackVersion={feedbackVersion}
         />
       </main>
 
@@ -92,6 +115,30 @@ export default function App() {
         <span className="footer__sep">·</span>
         <span>Standalone demo for Learnvia-style courseware</span>
       </footer>
+
+      {!feedbackVersion && (
+        <div className="version-modal" role="presentation">
+          <section className="version-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
+            <div className="version-modal__eyebrow">Feedback study condition</div>
+            <h2 id="version-title">Choose a learning path</h2>
+            <p>Select the feedback version to use for this session.</p>
+            <div className="version-modal__choices">
+              {FEEDBACK_VERSIONS.map((version) => (
+                <button
+                  type="button"
+                  className="version-card"
+                  key={version.id}
+                  onClick={() => setFeedbackVersion(version.id)}
+                >
+                  <strong>{version.name}</strong>
+                  <span className="version-card__path">{version.path}</span>
+                  <span>{version.description}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

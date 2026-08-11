@@ -1,6 +1,8 @@
 node_modules
 .venv
 .feedback-cache
+feedback_review_cache/*
+!feedback_review_cache/README.md
 dist
 .env
 .env.local

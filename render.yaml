@@ -14,7 +14,9 @@ services:
       - key: FEEDBACK_PIPELINE
         value: monolithic
       - key: RETRY_FEEDBACK_MODEL
-        value: gpt-4.1-mini
+        value: gpt-5.5
+      - key: RETRY_FEEDBACK_PROVIDER
+        value: openai
       - key: RETRY_FEEDBACK_TIMEOUT_MS
         value: "20000"
       - key: CORRECT_FEEDBACK_MODEL

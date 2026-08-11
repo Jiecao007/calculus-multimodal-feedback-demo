@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<!-- OpenAI Version 2: the Version 1 player plus one immediate-correction checkpoint. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    --c-bg: #f6f8fc; --c-card: #ffffff; --c-text: #0f172a; --c-muted: #64748b;
+    --c-btn: #4f46e5; --c-ok: #15803d; --c-bad: #b91c1c; --c-warn: #d97706; --c-border: #e2e8f0;
+    --feedback-visual-height: clamp(280px, 35vw, 420px);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font-family: -apple-system, system-ui, "Segoe UI", Inter, sans-serif;
+    background: var(--c-bg); color: var(--c-text); line-height: 1.55; }
+  .container { max-width: 1180px; margin: 0 auto; }
+  .mathy { font-family: "Cambria", serif; }
+
+  /* ===== Stage ===== */
+  .stage { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .9fr); gap: 16px;
+    align-items: start; background: var(--c-card); border-radius: 14px; padding: 14px; box-shadow: 0 4px 14px rgba(15,23,42,.05); }
+  @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+
+  /* ===== LEFT: video screen ===== */
+  .screen { position: relative; background: #f8faff;
+    border: 1px solid var(--c-border); border-radius: 12px;
+    min-height: clamp(540px, 52vw, 620px); overflow: hidden; }
+  .screen-progress { position: absolute; top: 0; left: 0; height: 3px; background: var(--c-btn); width: 0%;
+    transition: width .45s ease; z-index: 3; }
+  .focus-marker { position:absolute; z-index:12; left:50%; top:54px; max-width:190px;
+    transform:translate(-50%,-100%); padding:6px 10px 6px 28px; border-radius:999px;
+    color:#7c2d12; background:#fff7ed; border:2px solid #f59e0b; box-shadow:0 8px 22px rgba(15,23,42,.18);
+    font-size:.76rem; font-weight:900; letter-spacing:.02em; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; opacity:0; visibility:hidden; pointer-events:none;
+    transition:left .28s ease, top .28s ease, opacity .18s ease, transform .28s ease; }
+  .focus-marker::before { content:'➤'; position:absolute; left:9px; top:50%; transform:translateY(-50%) rotate(90deg);
+    color:#d97706; font-size:.9rem; }
+  .focus-marker::after { content:''; position:absolute; left:50%; bottom:-9px; width:12px; height:12px;
+    transform:translateX(-50%) rotate(45deg); background:#fff7ed; border-right:2px solid #f59e0b;
+    border-bottom:2px solid #f59e0b; }
+  .focus-marker.below { transform:translate(-50%,0); }
+  .focus-marker.below::before { transform:translateY(-50%) rotate(-90deg); }
+  .focus-marker.below::after { top:-9px; bottom:auto; border:0; border-left:2px solid #f59e0b;
+    border-top:2px solid #f59e0b; }
+  .focus-marker.visible { opacity:1; visibility:visible; }
+  .scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; padding: 34px 28px; text-align: center; opacity: 0; visibility: hidden;
+    transition: opacity .45s ease; }
+  .scene.active { opacity: 1; visibility: visible; }
+  .scene-tag { position: absolute; top: 16px; left: 18px; font-size: .74rem; font-weight: 800;
+    letter-spacing: .05em; text-transform: uppercase; color: var(--c-muted); }
+  .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s ease, transform .5s ease; }
+  .scene.active .reveal { opacity: 1; transform: none; transition-delay: var(--d, 0s); }
+
+  /* ---- Signaling: amber focus spotlight + arrows ---- */
+  .cue { border-radius: 10px; transition: box-shadow .3s ease, transform .3s ease, opacity .3s ease, filter .3s ease; }
+  .scene.active.has-focus .cue:not(.focus) { opacity: .38; filter: saturate(.55); }
+  .scene.active .cue.focus { position: relative; z-index: 2;
+    box-shadow: 0 0 0 4px rgba(245,158,11,.34), 0 12px 30px rgba(15,23,42,.12);
+    transform: scale(1.035); }
+  .scene.active .form-badge.cue.focus, .scene.active .chip.bad.cue.focus { box-shadow: 0 0 0 3px rgba(185,28,28,.28); }
+  .tok { padding: 0 2px; border-radius: 5px; transition: background .3s, color .3s; }
+  .tok.lit { background: rgba(79,70,229,.16); color: var(--c-btn); }
+  .sig-arrow { color: var(--c-warn); font-weight: 900; font-size: 1.4rem; opacity: 0; transform: translateY(-5px);
+    transition: opacity .3s ease, transform .3s ease; }
+  .cue.focus .sig-arrow { opacity: 1; transform: none; animation: bob 1s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+  .drop-arrow { width: 46px; height: 30px; overflow: visible; }
+  .drop-arrow path { fill: none; stroke: var(--c-warn); stroke-width: 2.6; stroke-linecap: round;
+    stroke-dasharray: 90; stroke-dashoffset: 90; transition: stroke-dashoffset .55s ease; }
+  .drop-arrow .head { fill: var(--c-warn); opacity: 0; transition: opacity .2s ease .45s; }
+  .cue.focus .drop-arrow path { stroke-dashoffset: 0; }
+  .cue.focus .drop-arrow .head { opacity: 1; }
+
+  /* ---- shared scene atoms ---- */
+  .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.1; }
+  .frac .top { border-bottom: 2.5px solid currentColor; padding: 0 10px 2px; }
+  .frac .bot { padding: 3px 10px 0; }
+  .big-math { font-family: "Cambria", serif; font-size: 2.1rem; font-weight: 800; color: var(--c-text); }
+  .big-math sub { font-size: .5em; font-weight: 600; } .big-math sup { font-size: .62em; }
+  .annot-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .annot { font-family: "Cambria", serif; font-size: 1rem; color: var(--c-muted); background: #fff;
+    border: 1px solid var(--c-border); border-radius: 999px; padding: 6px 14px; }
+  .annot b { color: var(--c-text); font-weight: 800; }
+  .form-badge { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .big0 { font-family: "Cambria", serif; font-size: 3rem; font-weight: 900; color: var(--c-bad); line-height: 1; }
+  .big0 sup { font-size: .55em; }
+  .badge-sub { font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--c-bad); }
+  .rule-frac { font-family: "Cambria", serif; font-size: 1.6rem; font-weight: 800; display: flex;
+    align-items: center; gap: 8px; color: var(--c-btn); } .rule-frac sup { font-size: .6em; }
+  .check-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .chip { font-family: "Cambria", serif; font-weight: 800; font-size: 1.05rem; padding: 7px 16px;
+    border-radius: 10px; border: 1.5px solid; }
+  .chip.ok { color: var(--c-btn); border-color: var(--c-btn); background: #eef2ff; }
+  .chip.bad { color: var(--c-bad); border-color: var(--c-bad); background: rgba(185,28,28,.08); }
+  .rule-note { font-size: .95rem; color: var(--c-muted); } .rule-note b { color: var(--c-bad); font-weight: 800; }
+  .fix-step { font-family: "Cambria", serif; font-size: 1.5rem; font-weight: 800; color: var(--c-text); }
+  .fix-step sup { font-size: .62em; }
+  .fix-step.hero { color: var(--c-btn); font-size: 1.65rem; background: #eef2ff; border: 1px solid var(--c-border);
+    padding: 12px 22px; border-radius: 12px; }
+  .fix-arrow { font-size: 1rem; color: var(--c-btn); font-weight: 800; }
+  .fix-note { font-size: .95rem; color: var(--c-muted); } .fix-note b { color: var(--c-btn); font-weight: 800; }
+  .drop-cue { display: flex; align-items: center; gap: 10px; justify-content: center; }
+  .correct-success { display:flex; align-items:center; gap:10px; padding:10px 16px;
+    border:1px solid #bbf7d0; border-radius:12px; color:#166534; background:#f0fdf4; }
+  .correct-success-mark { display:grid; place-items:center; width:28px; height:28px; border-radius:50%;
+    color:#fff; background:var(--c-ok); font-weight:900; }
+  .correct-concept-card { width:90%; max-width:none; display:grid; gap:14px; place-items:center;
+    padding:22px; border:1px solid var(--c-border); border-radius:14px; background:#fff; overflow:hidden; }
+  .correct-component-title { color:var(--c-btn); font-weight:850; font-size:1.05rem; }
+  .correct-concept-card > * { max-width:100%; }
+  .correct-concept-card svg { width:100%; max-width:none; height:auto; max-height:430px; display:block; }
+  .encourage-emoji { font-size: 3.4rem; line-height: 1; }
+  .encourage-title { font-family: "Cambria", serif; font-size: 1.65rem; font-weight: 800; color: var(--c-btn); }
+  .encourage-sub { font-size: 1rem; color: var(--c-muted); max-width: 380px; line-height: 1.55; }
+  .encourage-sub b { color: var(--c-text); font-weight: 800; }
+  .retry-card { width: min(100%, 500px); display: grid; gap: 9px; padding: 15px;
+    background: #fff; border: 1px solid #c7d2fe; border-radius: 12px; text-align: left; }
+  .retry-card label { color: var(--c-btn); font-size: .78rem; font-weight: 850;
+    letter-spacing: .04em; text-transform: uppercase; }
+  .retry-prompt { color: var(--c-text); font-family: "Cambria", serif; font-size: 1rem;
+    font-weight: 650; line-height: 1.45; }
+  .retry-card textarea { width: 100%; min-height: 86px; resize: vertical; border: 1.5px solid #a5b4fc;
+    border-radius: 9px; padding: 9px 10px; color: var(--c-text); background: #fff; font: inherit; line-height: 1.4; }
+  .retry-card textarea:focus { outline: 3px solid rgba(79,70,229,.18); border-color: var(--c-btn); }
+  .retry-card button { justify-self: start; border: 0; border-radius: 8px; padding: 8px 12px;
+    color: #fff; background: var(--c-btn); font: inherit; font-weight: 800; cursor: pointer; }
+  .retry-status { min-height: 1.25em; color: var(--c-muted); font-size: .82rem; }
+  .retry-status.error { color: var(--c-bad); }
+  .retry-status.correct { color:#166534; background:#f0fdf4; border:1px solid #bbf7d0;
+    border-radius:8px; padding:8px 10px; }
+  .retry-status.partial { color:#92400e; background:#fffbeb; border:1px solid #fde68a;
+    border-radius:8px; padding:8px 10px; }
+  .retry-status.incorrect { color:#991b1b; background:#fef2f2; border:1px solid #fecaca;
+    border-radius:8px; padding:8px 10px; }
+
+  /* ---- interactive gap graph ---- */
+  .gap-graph { width: 90%; max-width: none; display: flex; flex-direction: column; gap: 10px; }
+  .plot-wrap { background: #fff; border: 1px solid var(--c-border); border-radius: 10px; padding: 6px;
+    overflow: hidden; user-select: none; }
+  svg.plot { width: 100%; height: auto; display: block; cursor: ew-resize; }
+  .slider-row { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+  .slider-row label { font-family: "Cambria", serif; font-weight: 700; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--c-btn); }
+  .slider-row .x-val { font-family: "Cambria", serif; font-weight: 800; color: var(--c-btn); background: #eef2ff;
+    padding: 2px 10px; border-radius: 8px; min-width: 60px; text-align: center; }
+  .gap-readout { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .gap-readout .pill { font-family: "Cambria", serif; font-weight: 800; font-size: .9rem; border-radius: 999px;
+    padding: 3px 13px; border: 1.5px solid; }
+  .gap-readout .pill.wrong { color: var(--c-bad); border-color: var(--c-bad); background: rgba(185,28,28,.06);
+    transition: box-shadow .3s, transform .3s; }
+  .gap-readout .pill.wrong.hot { box-shadow: 0 0 0 3px rgba(185,28,28,.22); transform: scale(1.06); }
+  .gap-readout .pill.real { color: var(--c-btn); border-color: var(--c-btn); background: #eef2ff; }
+  .gap-readout .pill.gap { color: var(--c-warn); border-color: var(--c-warn); background: #fff7ed; }
+  .hint-sm { font-size: .78rem; color: var(--c-muted); text-align: center; }
+  /* mount for an LLM-authored custom interactive widget */
+  .widget-mount { width: 90%; max-width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; overflow: visible; }
+  .widget-mount > * { width: 100% !important; max-width: 100% !important; min-width: 0; }
+  /* Keep every generated SVG fully visible regardless of its viewBox aspect ratio. */
+  .widget-mount svg { width: 100% !important; max-width: 100% !important;
+    height: var(--feedback-visual-height) !important; max-height: var(--feedback-visual-height) !important;
+    display: block; object-fit: contain; overflow: visible; }
+  .widget-mount .slider-row, .widget-mount .gap-readout { width: 100%; min-width: 0; }
+  .widget-mount .gap-readout .pill { max-width: 100%; overflow-wrap: anywhere; }
+  @media (max-width: 900px) {
+    .widget-mount, .gap-graph { width: 100%; }
+  }
+  svg .grid { stroke: #eef2f7; stroke-width: 1; }
+  svg .axis { stroke: #334155; stroke-width: 1.5; }
+  svg .tick { font-family: -apple-system, sans-serif; font-size: 10.5px; fill: #475569; }
+  svg .axis-lbl { font-family: "Cambria", serif; font-style: italic; font-size: 12px; fill: #334155; }
+  svg .curve { stroke: var(--c-btn); stroke-width: 2.8; fill: none; transition: stroke-width .3s; }
+  svg .curve-lbl { font-family: "Cambria", serif; font-size: 11.5px; fill: var(--c-btn); font-weight: 700; }
+  svg .limit-line { stroke: var(--c-btn); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .8; }
+  svg .limit-lbl { font-family: "Cambria", serif; font-size: 11px; fill: var(--c-btn); font-weight: 700; }
+  svg .gap-area { fill: rgba(217,119,6,.11); stroke: none; }
+  svg .wrong-line { stroke: var(--c-bad); stroke-width: 2; stroke-dasharray: 6 4; opacity: .5;
+    transition: opacity .3s, stroke-width .3s; }
+  svg .wrong-lbl { font-family: "Cambria", serif; font-size: 11px; fill: var(--c-bad); opacity: .6; transition: opacity .3s; }
+  svg.hi-wrong .wrong-line { opacity: 1; stroke-width: 3.2; animation: wrongPulse 1.1s ease-in-out infinite; }
+  svg.hi-wrong .wrong-lbl { opacity: 1; font-weight: 800; }
+  @keyframes wrongPulse { 0%,100% { stroke-width: 3; } 50% { stroke-width: 5; } }
+  svg.hi-curve .curve { stroke-width: 4; }
+  svg .gap-seg { stroke: var(--c-warn); stroke-width: 3; }
+  svg .gap-cap { stroke: var(--c-warn); stroke-width: 2; }
+  svg.emphasize-gap .gap-seg { animation: gapPulse 1s ease-in-out infinite; }
+  @keyframes gapPulse { 0%,100% { stroke-width: 3; } 50% { stroke-width: 6; } }
+  svg .dot-real { fill: var(--c-btn); stroke: #fff; stroke-width: 2; }
+  svg .dot-wrong { fill: var(--c-bad); stroke: #fff; stroke-width: 1.5; }
+  svg .gap-lbl-bg { fill: #fff7ed; stroke: var(--c-warn); stroke-width: 1; }
+  svg .gap-lbl { font-family: "Cambria", serif; font-size: 12px; font-weight: 800; fill: #b45309; }
+
+  /* ===== RIGHT: narration panel ===== */
+  .panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .narration { font-size: .95rem; font-weight: 500; background: #f8fafc; border-left: 4px solid var(--c-btn);
+    padding: 11px 13px; border-radius: 8px; min-height: 96px; transition: box-shadow .25s, opacity .25s; }
+  .narration.speaking { box-shadow: 0 0 0 3px rgba(79,70,229,.18); }
+  .narration .kw { transition: background .12s; padding: 0 1px; border-radius: 3px; cursor: pointer; }
+  .narration .kw:hover { background: rgba(79,70,229,.10); outline: 1px dotted rgba(79,70,229,.4); }
+  .narration .kw.spoken { background: rgba(79,70,229,.28); font-weight: 700; box-shadow: 0 1px 0 rgba(79,70,229,.5); }
+  .narration b { font-weight: 800; } .narration.hidden { display:none; }
+  .retry-review { padding: 9px 11px; border: 1px solid #c7d2fe; border-radius: 8px; background: #f8faff; }
+  .retry-review[hidden] { display: none; }
+  .retry-review-label { color: var(--c-btn); font-size: .72rem; font-weight: 850;
+    letter-spacing: .04em; text-transform: uppercase; }
+  .retry-review-text { margin-top: 3px; color: var(--c-text); font-size: .88rem;
+    white-space: pre-wrap; overflow-wrap: anywhere; }
+  .controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button.ctrl { background: var(--c-btn); color: #fff; border: 0; border-radius: 8px; padding: 7px 11px;
+    font-size: .88rem; cursor: pointer; transition: transform .05s; }
+  button.ctrl.sec { background: #fff; color: var(--c-btn); border: 1px solid var(--c-btn); }
+  button.ctrl:active { transform: translateY(1px); }
+  .ctrl.revealbtn { width: 100%; justify-content: center; align-items: center; background: var(--c-btn);
+    font-weight: 800; padding: 12px; font-size: 1rem; }
+  .ctrl.revealbtn.pulse { animation: revealPulse 1.3s ease-in-out infinite; }
+  @keyframes revealPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(79,70,229,.5); } 50% { box-shadow: 0 0 0 8px rgba(79,70,229,0); } }
+  .dots { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 2px; }
+  .dots .dot { width: 12px; height: 12px; border-radius: 50%; background: #cbd5e1; cursor: pointer;
+    transition: all .15s; border: 0; padding: 0; }
+  .dots .dot:hover { transform: scale(1.2); }
+  .dots .dot.active { background: var(--c-btn); box-shadow: 0 0 0 3px rgba(79,70,229,.22); transform: scale(1.15); }
+  .dots .dot.done { background: var(--c-btn); opacity: 0.5; }
+  .dots .dot.locked { background: #fff; box-shadow: inset 0 0 0 2px #cbd5e1; }
+  .dots .dot.locked:hover { box-shadow: inset 0 0 0 2px var(--c-btn); }
+  .dots .dot.conditionally-hidden { display: none; }
+  .progress-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .player-settings { border-top: 1px solid var(--c-border); padding-top: 6px; color: var(--c-muted); }
+  .player-settings summary { cursor: pointer; font-size: .76rem; font-weight: 700; width: fit-content; }
+  .player-settings-body { display: grid; gap: 7px; padding-top: 8px; }
+  .secondary-controls { display: flex; gap: 6px; flex-wrap: wrap; }
+  .audio-row, .voice-row, .speed-row { display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--c-muted); flex-wrap: wrap; }
+  .voice-row select, .speed-row select { padding: 3px 6px; font-size: .8rem; border-radius: 6px; border: 1px solid var(--c-border); background: #fff; max-width: 200px; }
+  .audio-row .src { background: #eef2ff; color: var(--c-btn); font-weight: 700; padding: 2px 7px; border-radius: 10px; font-size: .72rem; }
+  .audio-row .src.studio { background: #dcfce7; color: #166534; }
+  .concepts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 9px 10px;
+    border: 1px solid var(--c-border); border-radius: 10px; background: #fbfdff; }
+  .concept-lead { color: var(--c-muted); font-size: .78rem; font-weight: 750; }
+  .concept-chip { border: 1px solid #a5b4fc; color: var(--c-btn); background: #eef2ff;
+    border-radius: 999px; padding: 4px 9px; font-size: .75rem; font-weight: 750; cursor: pointer; }
+  .concept-chip:hover { background: #e0e7ff; }
+  .concept-reveal-only { display: none; }
+  .concepts.revealed .concept-reveal-only { display: inline-flex; }
+  .concept-dialog { width: min(620px, calc(100vw - 32px)); border: 0; border-radius: 18px;
+    padding: 24px 26px; color: var(--c-text); box-shadow: 0 24px 70px rgba(15,23,42,.28); }
+  .concept-dialog::backdrop { background: rgba(15,23,42,.48); }
+  .concept-dialog h2 { margin: 0 42px 12px 0; font-size: 1.35rem; }
+  .concept-body { color: #334155; font-size: .95rem; }
+  .concept-body ol { margin: 8px 0 0; padding-left: 22px; }
+  .concept-body li + li { margin-top: 7px; }
+  .concept-close { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px;
+    border: 0; border-radius: 50%; background: #f1f5f9; font-size: 1.2rem; cursor: pointer; }
+  .transfer { border: 1px solid #c7d2fe; border-radius: 12px; padding: 12px; background: #f8faff; }
+  .transfer[hidden] { display: none; }
+  .transfer-kicker { color: var(--c-btn); text-transform: uppercase; letter-spacing: .06em;
+    font-size: .72rem; font-weight: 850; margin-bottom: 5px; }
+  .transfer-question { font-family: "Cambria", serif; font-size: .95rem; margin-bottom: 9px; }
+  .transfer-entry { display: flex; gap: 7px; }
+  .transfer-entry input { min-width: 0; flex: 1; border: 1px solid #cbd5e1; border-radius: 8px;
+    padding: 7px 9px; font: inherit; }
+  .transfer-entry button { border: 0; border-radius: 8px; padding: 7px 10px; background: var(--c-btn);
+    color: #fff; font-weight: 750; cursor: pointer; }
+  .transfer-feedback { display: none; margin-top: 9px; padding: 8px 9px; border-radius: 8px; font-size: .85rem; }
+  .transfer-feedback.show { display: block; }
+  .transfer-feedback.correct { color: #166534; background: #f0fdf4; }
+  .transfer-feedback.incorrect { color: #92400e; background: #fffbeb; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="stage">
+    <div class="screen" id="screen">
+      <div class="screen-progress" id="screenProgress"></div>
+      <div class="focus-marker" id="focusMarker" aria-hidden="true">Look here</div>
+      {{SCENES_HTML}}
+      <!-- Built-in gate scene: shown before the answer is revealed -->
+      <div class="scene" data-scene="encourage">
+        <div class="scene-tag">Your turn</div>
+        <div class="encourage-title reveal" style="--d:0s">Apply the worked example.</div>
+        <div class="encourage-sub reveal" style="--d:.15s">Answer one focused question, then review brief feedback before the reveal.</div>
+        <div class="retry-card reveal" style="--d:.3s">
+          <label for="retryResponse">Your response</label>
+          <div class="retry-prompt" id="retryPrompt"></div>
+          <textarea id="retryResponse" rows="3" maxlength="4000"
+            aria-describedby="retryPrompt retryStatus" placeholder="Type your revised answer or next step"></textarea>
+          <button type="button" id="retrySubmit">Check response</button>
+          <div class="retry-status" id="retryStatus" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      {{CONCEPTS_HTML}}
+      <div class="narration hidden" id="narration" aria-live="polite">Press <b>▶</b> to begin.</div>
+      <div class="retry-review" id="retryReview" hidden>
+        <div class="retry-review-label">Your Section 3 response</div>
+        <div class="retry-review-text" id="retryReviewText"></div>
+      </div>
+      <button class="ctrl revealbtn" id="revealBtn" style="display:none">💡 Reveal the answer</button>
+      <div class="progress-controls">
+        <div class="controls">
+          <button class="ctrl" id="playBtn">▶ Play</button>
+          <button class="ctrl sec" id="pauseBtn" title="Pause" aria-label="Pause">⏸</button>
+          <button class="ctrl sec" id="prevBtn" title="Previous step" aria-label="Previous step">◂</button>
+          <button class="ctrl sec" id="nextBtn" title="Next step" aria-label="Next step">▸</button>
+          <button class="ctrl sec" id="subBtn" title="Toggle captions" aria-pressed="false">CC Off</button>
+        </div>
+        <div class="dots" id="dots" aria-label="Feedback progress"></div>
+      </div>
+      <details class="player-settings">
+        <summary>Audio settings</summary>
+        <div class="player-settings-body">
+          <div class="secondary-controls">
+            <button class="ctrl sec" id="restartBtn">↻ Restart</button>
+            <button class="ctrl sec" id="muteBtn">🔊 Sound</button>
+          </div>
+          <div class="audio-row">Source: <span class="src" id="audioSrc">—</span></div>
+          <div class="speed-row">Speed:
+            <select id="speedSelect" aria-label="Narration speed">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
+          </div>
+          <div class="voice-row">Voice: <select id="voiceSelect"></select></div>
+        </div>
+      </details>
+      {{TRANSFER_HTML}}
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* ===== Injected by the generator ===== */
+const STEPS = {{STEPS_JSON}};
+const GRAPH = {{GRAPH_JSON}};
+const WIDGET = {{WIDGET_JSON}};    // custom LLM-authored interactive widget, or {enabled:false}
+const TRANSFER = {{TRANSFER_JSON}};
+const RETRY = {{RETRY_JSON}};
+const IMMEDIATE_RETRY = {{IMMEDIATE_RETRY_JSON}};
+const QUESTION_CONTEXT = {{QUESTION_CONTEXT_JSON}};
+const ORIGINAL_RESPONSE = {{ORIGINAL_RESPONSE_JSON}};
+const FEEDBACK_MODEL = {{FEEDBACK_MODEL_JSON}};
+const AUDIO = {{AUDIO_JSON}};      // { "0": "data:audio/...;base64,...", ... } or {}
+const GATE_LAST = {{GATE_JSON}};   // true => the final step is gated behind a reveal
+
+/* ===== optional concept dialogs (not rendered in the streamlined platform flow) ===== */
+document.querySelectorAll('.concept-chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const dialog = document.getElementById('concept-' + btn.dataset.concept);
+    if (dialog && dialog.showModal) dialog.showModal();
+  });
+});
+document.querySelectorAll('.concept-dialog').forEach(dialog => {
+  const close = dialog.querySelector('.concept-close');
+  if (close) close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+});
+
+function normalizeTransferAnswer(value) {
+  return String(value || '').toLowerCase().trim()
+    .replace(/[−–—]/g, '-').replace(/[×·]/g, '*')
+    .replace(/\s+/g, '').replace(/^answer[:=]?/, '');
+}
+function localTransferCorrect(value) {
+  if (!TRANSFER || !TRANSFER.enabled) return false;
+  if (TRANSFER.answer_kind === 'numeric') {
+    const parsed = Number(String(value).replace(/,/g, '').trim());
+    return Number.isFinite(parsed) && Math.abs(parsed - Number(TRANSFER.numeric_answer)) <= Number(TRANSFER.numeric_tolerance || 0);
+  }
+  const given = normalizeTransferAnswer(value);
+  return (TRANSFER.accepted_answers || []).some(answer => normalizeTransferAnswer(answer) === given);
+}
+function showTransferFeedback(correct, message) {
+  const box = $('transferFeedback');
+  if (!box) return;
+  box.className = 'transfer-feedback show ' + (correct ? 'correct' : 'incorrect');
+  box.textContent = message;
+}
+async function checkTransferAnswer() {
+  const input = $('transferAnswer');
+  const button = $('transferSubmit');
+  if (!input || !input.value.trim()) { showTransferFeedback(false, 'Enter an answer first.'); return; }
+  const localCorrect = localTransferCorrect(input.value);
+  const endpoint = window.TRANSFER_FEEDBACK_ENDPOINT || (location.protocol.startsWith('http') ? '/api/transfer-feedback' : '');
+  if (!endpoint) {
+    showTransferFeedback(localCorrect, localCorrect ? TRANSFER.correct_feedback : TRANSFER.incorrect_feedback);
+    return;
+  }
+  button.disabled = true; button.textContent = 'Checking…';
+  try {
+    const response = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+      question: TRANSFER.question_html,
+      canonical_answer: TRANSFER.canonical_answer,
+      accepted_answers: TRANSFER.accepted_answers,
+      answer_kind: TRANSFER.answer_kind,
+      numeric_answer: TRANSFER.numeric_answer,
+      numeric_tolerance: TRANSFER.numeric_tolerance,
+      student_response: input.value,
+      knowledge_reminder: TRANSFER.knowledge_reminder
+    })});
+    if (!response.ok) throw new Error('AI check unavailable');
+    const result = await response.json();
+    showTransferFeedback(Boolean(result.correct), result.feedback || (result.correct ? TRANSFER.correct_feedback : TRANSFER.incorrect_feedback));
+  } catch (error) {
+    showTransferFeedback(localCorrect, localCorrect ? TRANSFER.correct_feedback : TRANSFER.incorrect_feedback);
+  } finally { button.disabled = false; button.textContent = 'Check answer'; }
+}
+if ($('transferSubmit')) $('transferSubmit').addEventListener('click', checkTransferAnswer);
+if ($('transferAnswer')) $('transferAnswer').addEventListener('keydown', e => { if (e.key === 'Enter') checkTransferAnswer(); });
+
+function syncLearningExtras(isRevealed, transferReady = false) {
+  const concepts = $('concepts'); if (concepts) concepts.classList.toggle('revealed', isRevealed);
+  const transfer = $('transfer'); if (transfer) transfer.hidden = !(isRevealed && transferReady && TRANSFER && TRANSFER.enabled);
+}
+
+/* =========================================================
+   1. Scene switching
+   ========================================================= */
+let currentScene = null;
+function hideFocusMarker() {
+  const marker = $('focusMarker');
+  if (marker) marker.classList.remove('visible', 'below');
+}
+function pointFocusMarker(target) {
+  const marker = $('focusMarker'), screen = $('screen');
+  if (!marker || !screen || !target) return hideFocusMarker();
+  const screenRect = screen.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  if (!targetRect.width && !targetRect.height) return hideFocusMarker();
+  marker.textContent = target.dataset.cueLabel || 'Look here';
+  marker.classList.add('visible');
+  marker.classList.remove('below');
+  const half = Math.min(95, Math.max(58, marker.offsetWidth / 2));
+  const center = targetRect.left - screenRect.left + targetRect.width / 2;
+  marker.style.left = Math.max(half + 8, Math.min(screenRect.width - half - 8, center)) + 'px';
+  let top = targetRect.top - screenRect.top - 10;
+  if (top < marker.offsetHeight + 38) {
+    top = targetRect.bottom - screenRect.top + 10;
+    marker.classList.add('below');
+  }
+  marker.style.top = Math.max(8, Math.min(screenRect.height - marker.offsetHeight - 8, top)) + 'px';
+}
+function showScene(name) {
+  currentScene = name;
+  hideFocusMarker();
+  document.querySelectorAll('#screen .scene').forEach(s => s.classList.toggle('active', s.dataset.scene === name));
+  if (GRAPH && GRAPH.enabled && name === GRAPH.scene) graphProgress(0);
+  if (WIDGET && WIDGET.enabled && name === WIDGET.scene && widgetAPI && widgetAPI.layout) {
+    requestAnimationFrame(() => {
+      if (currentScene !== name) return;
+      try { widgetAPI.layout(); } catch (e) {}
+    });
+  }
+}
+
+/* ===== Voice<->visual timeline ===== */
+let cueList = [], curWordTotal = 0;
+function setupCues(sceneName, plain) {
+  const scene = document.querySelector(`#screen .scene[data-scene="${sceneName}"]`);
+  cueList = scene ? Array.from(scene.querySelectorAll('.cue'))
+    .map(el => ({ el, at: parseFloat(el.dataset.at) || 0 }))
+    .sort((a, b) => a.at - b.at) : [];
+  curWordTotal = (plain.match(/[^\s]+/g) || []).length;
+  hideFocusMarker();
+  if (scene) {
+    scene.classList.remove('has-focus');
+    scene.querySelectorAll('.cue').forEach(c => c.classList.remove('focus'));
+    scene.querySelectorAll('.tok').forEach(t => t.classList.remove('lit'));
+  }
+}
+function paintWord(idx) {
+  document.querySelectorAll('#narration .kw.spoken').forEach(el => el.classList.remove('spoken'));
+  const cur = document.querySelector(`#narration .kw[data-i="${idx}"]`);
+  if (cur) cur.classList.add('spoken');
+}
+function driveVisual(f) {
+  if (cueList.length) {
+    let active = -1;
+    for (let i = 0; i < cueList.length; i++) if (cueList[i].at <= f) active = i;
+    cueList.forEach((c, i) => {
+      const on = i === active;
+      c.el.classList.toggle('focus', on);
+      const tokId = c.el.dataset.tok;
+      if (tokId) { const t = document.getElementById(tokId); if (t) t.classList.toggle('lit', on); }
+    });
+    const scene = cueList[0]?.el?.closest('.scene');
+    if (scene) scene.classList.toggle('has-focus', active >= 0);
+    if (active >= 0) pointFocusMarker(cueList[active].el); else hideFocusMarker();
+  }
+  if (GRAPH && GRAPH.enabled && currentScene === GRAPH.scene) graphProgress(f);
+  if (WIDGET && WIDGET.enabled && currentScene === WIDGET.scene && widgetAPI && widgetAPI.setProgress) {
+    try { widgetAPI.setProgress(f); } catch (e) {}
+  }
+  if (curWordTotal) paintWord(Math.min(curWordTotal - 1, Math.floor(f * curWordTotal)));
+}
+function estDur(plain) {
+  const w = (plain.match(/[^\s]+/g) || []).length;
+  return Math.min(32000, Math.max(1000, (w * 380) / playbackRate));
+}
+
+/* ===== estimated timeline (used only when there's no audio file) ===== */
+let vizAF = null, vizDur = 0, vizFromF = 0, vizT0 = 0, vizCurF = 0;
+function startVizFrom(durMs, fromF) {
+  cancelAnimationFrame(vizAF);
+  vizDur = Math.max(600, durMs); vizFromF = Math.max(0, Math.min(1, fromF)); vizT0 = performance.now(); vizCurF = vizFromF;
+  function frame(t) {
+    const span = 1 - vizFromF;
+    const f = Math.min(1, vizFromF + span * ((t - vizT0) / vizDur));
+    vizCurF = f; driveVisual(f);
+    if (f < 1) vizAF = requestAnimationFrame(frame);
+  }
+  vizAF = requestAnimationFrame(frame);
+}
+function stopViz() { cancelAnimationFrame(vizAF); vizAF = null; }
+function finishViz() { stopViz(); vizCurF = 1; driveVisual(1); }
+function calibrateViz(absWord) {
+  if (!vizAF || !vizDur || !curWordTotal) return;
+  const span = 1 - vizFromF; if (span <= 0) return;
+  const absF = Math.min(0.985, absWord / curWordTotal);
+  vizT0 = performance.now() - ((absF - vizFromF) / span) * vizDur;
+}
+
+/* =========================================================
+   1b. Generic interactive gap graph (built from GRAPH config)
+   ========================================================= */
+let SVG, GFN, GVW = 560, GVH = 360, GPADL = 50, GPADR = 14, GPADT = 16, GPADB = 30, GPLOTW, GPLOTH;
+let gapSeg, capTop, capBot, dotWrong, dotReal, realCurve;
+const LN10 = Math.log(10);
+function gel(name, attrs, parent, text) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', name);
+  for (const k in (attrs || {})) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  (parent || SVG).appendChild(e); return e;
+}
+function gsx(x) { return GPADL + ((x - GRAPH.xMin) / (GRAPH.xMax - GRAPH.xMin)) * GPLOTW; }
+function gsy(v) {
+  if (GRAPH.yScale === 'log') {
+    const ly = Math.max(0, Math.min(GRAPH.logYMax, Math.log(Math.max(1e-9, v)) / LN10));
+    return (GVH - GPADB) - (ly / GRAPH.logYMax) * GPLOTH;
+  }
+  const t = (Math.max(GRAPH.yMin, Math.min(GRAPH.yMax, v)) - GRAPH.yMin) / (GRAPH.yMax - GRAPH.yMin);
+  return (GVH - GPADB) - t * GPLOTH;
+}
+function gix(pxv) { return GRAPH.xMin + ((pxv - GPADL) / GPLOTW) * (GRAPH.xMax - GRAPH.xMin); }
+function fmtVal(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (a >= 1e4) return Math.round(v).toLocaleString();
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 1) return v.toFixed(2);
+  return v.toFixed(3);
+}
+function buildGraph() {
+  if (!GRAPH || !GRAPH.enabled) return;
+  const mount = $('graphMount');
+  if (!mount) return;
+  GFN = new Function('x', 'with (Math) { return (' + GRAPH.fn + '); }');
+  mount.innerHTML =
+    '<div class="plot-wrap"><svg class="plot" viewBox="0 0 ' + GVW + ' ' + GVH + '" id="plot"></svg></div>' +
+    '<div class="slider-row"><label>x =</label>' +
+      '<input type="range" id="xSlider" min="' + GRAPH.xMin + '" max="' + GRAPH.xMax + '" step="' +
+      ((GRAPH.xMax - GRAPH.xMin) / 400) + '" value="' + ((GRAPH.xMin + GRAPH.xMax) / 2) + '">' +
+      '<span class="x-val" id="xVal">—</span></div>' +
+    '<div class="gap-readout">' +
+      '<span class="pill wrong" id="pillWrong">' + (GRAPH.wrongLabel || ('your value = ' + GRAPH.wrongValue)) + '</span>' +
+      '<span class="pill real" id="pillReal">' + (GRAPH.realLabel || 'real value') + ' ≈ —</span>' +
+      (GRAPH.hasTrueLimit
+        ? '<span class="pill real" id="pillTrue">' + (GRAPH.trueLimitLabel || ('limit = ' + GRAPH.trueLimitValue)) + '</span>'
+        : '<span class="pill gap" id="pillGap">gap ≈ —</span>') + '</div>' +
+    '<div class="hint-sm">Drag the slider or graph — compare the claimed reference level with the actual values.</div>';
+  SVG = $('plot');
+  GPLOTW = GVW - GPADL - GPADR; GPLOTH = GVH - GPADT - GPADB;
+  gel('rect', { x: 0, y: 0, width: GVW, height: GVH, fill: '#fff' });
+
+  // gridlines + ticks
+  const xticks = 5;
+  for (let i = 0; i <= xticks; i++) {
+    const xv = GRAPH.xMin + (GRAPH.xMax - GRAPH.xMin) * i / xticks;
+    gel('line', { x1: gsx(xv), y1: GPADT, x2: gsx(xv), y2: GVH - GPADB, class: 'grid' });
+    gel('text', { x: gsx(xv), y: GVH - GPADB + 15, 'text-anchor': 'middle', class: 'tick' }, SVG, (Math.abs(xv) < 1 ? xv.toFixed(2) : xv.toFixed(xv % 1 ? 1 : 0)));
+  }
+  if (GRAPH.yScale === 'log') {
+    const yl = ['1', '10', '100', '1k', '10k', '100k', '1M', '10M', '100M'];
+    for (let ly = 0; ly <= Math.floor(GRAPH.logYMax); ly++) {
+      gel('line', { x1: GPADL, y1: gsy(Math.pow(10, ly)), x2: GVW - GPADR, y2: gsy(Math.pow(10, ly)), class: 'grid' });
+      gel('text', { x: GPADL - 7, y: gsy(Math.pow(10, ly)) + 4, 'text-anchor': 'end', class: 'tick' }, SVG, yl[ly] || ('1e' + ly));
+    }
+  } else {
+    const yt = 5;
+    for (let i = 0; i <= yt; i++) {
+      const yv = GRAPH.yMin + (GRAPH.yMax - GRAPH.yMin) * i / yt;
+      gel('line', { x1: GPADL, y1: gsy(yv), x2: GVW - GPADR, y2: gsy(yv), class: 'grid' });
+      gel('text', { x: GPADL - 7, y: gsy(yv) + 4, 'text-anchor': 'end', class: 'tick' }, SVG, yv.toFixed(2));
+    }
+  }
+  gel('line', { x1: GPADL, y1: GVH - GPADB, x2: GVW - GPADR, y2: GVH - GPADB, class: 'axis' });
+  gel('line', { x1: GPADL, y1: GPADT, x2: GPADL, y2: GVH - GPADB, class: 'axis' });
+  gel('text', { x: GVW - GPADR, y: GVH - GPADB + 26, 'text-anchor': 'end', class: 'axis-lbl' }, SVG, (GRAPH.xLabel || 'x') + ' →');
+
+  // curve points
+  const pts = [];
+  const N = 400;
+  for (let i = 0; i <= N; i++) {
+    const xv = GRAPH.xMin + (GRAPH.xMax - GRAPH.xMin) * i / N;
+    let yv; try { yv = GFN(xv); } catch (e) { yv = NaN; }
+    if (isFinite(yv)) pts.push([xv, yv]);
+  }
+  // shaded gap area between curve and the wrong constant line
+  if (pts.length) {
+    let d = 'M' + gsx(pts[0][0]).toFixed(1) + ',' + gsy(GRAPH.wrongValue).toFixed(1) + ' ';
+    for (const [xv, yv] of pts) d += 'L' + gsx(xv).toFixed(1) + ',' + gsy(yv).toFixed(1) + ' ';
+    d += 'L' + gsx(pts[pts.length - 1][0]).toFixed(1) + ',' + gsy(GRAPH.wrongValue).toFixed(1) + ' Z';
+    gel('path', { d, class: 'gap-area' });
+  }
+  // true-limit line (optional) — the correct answer, indigo
+  if (GRAPH.hasTrueLimit) {
+    gel('line', { x1: GPADL, y1: gsy(GRAPH.trueLimitValue), x2: GVW - GPADR, y2: gsy(GRAPH.trueLimitValue), class: 'limit-line' });
+  }
+  // wrong constant line (student's claim) — red
+  gel('line', { x1: GPADL, y1: gsy(GRAPH.wrongValue), x2: GVW - GPADR,
+    y2: gsy(GRAPH.wrongValue), class: 'wrong-line',
+    'data-semantic-role': 'student-meaning' });
+  // real curve
+  let cd = '';
+  for (const [xv, yv] of pts) cd += (cd ? 'L' : 'M') + gsx(xv).toFixed(1) + ',' + gsy(yv).toFixed(1) + ' ';
+  realCurve = gel('path', { d: cd, class: 'curve cue', 'data-at': '.50',
+    'data-cue-label': 'Required relationship',
+    'data-semantic-role': 'required-relationship' });
+
+  // cursor elements
+  gapSeg = gel('line', { class: 'gap-seg cue', 'data-at': '.76',
+    'data-cue-label': 'Compare these values',
+    'data-semantic-role': 'comparison-evidence' });
+  capTop = gel('line', { class: 'gap-cap' }); capBot = gel('line', { class: 'gap-cap' });
+  dotWrong = gel('circle', { class: 'dot-wrong cue', r: 4, 'data-at': '.18',
+    'data-cue-label': 'Your response', 'data-semantic-role': 'student-meaning' });
+  dotReal = gel('circle', { class: 'dot-real', r: 5.5 });
+
+  $('xSlider').addEventListener('input', e => setX(parseFloat(e.target.value)));
+  let dragging = false;
+  const svgX = ev => { const r = SVG.getBoundingClientRect(); const sx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left; return gix((sx / r.width) * GVW); };
+  SVG.addEventListener('mousedown', ev => { dragging = true; setX(svgX(ev)); });
+  SVG.addEventListener('mousemove', ev => { if (dragging) setX(svgX(ev)); });
+  window.addEventListener('mouseup', () => { dragging = false; });
+  SVG.addEventListener('touchstart', ev => { dragging = true; setX(svgX(ev)); ev.preventDefault(); }, { passive: false });
+  SVG.addEventListener('touchmove', ev => { if (dragging) setX(svgX(ev)); ev.preventDefault(); }, { passive: false });
+  window.addEventListener('touchend', () => { dragging = false; });
+
+  setX((GRAPH.xMin + GRAPH.xMax) / 2);
+}
+function setX(x) {
+  if (!SVG) return;
+  x = Math.max(GRAPH.xMin, Math.min(GRAPH.xMax, x));
+  let real; try { real = GFN(x); } catch (e) { real = GRAPH.wrongValue; }
+  const cx = gsx(x), cyReal = gsy(real), cyWrong = gsy(GRAPH.wrongValue);
+  if (parseFloat($('xSlider').value) !== x) $('xSlider').value = x;
+  $('xVal').textContent = (Math.abs(x) < 10 ? x.toFixed(2) : Math.round(x).toString());
+  gapSeg.setAttribute('x1', cx); gapSeg.setAttribute('x2', cx); gapSeg.setAttribute('y1', cyWrong); gapSeg.setAttribute('y2', cyReal);
+  capTop.setAttribute('x1', cx - 5); capTop.setAttribute('x2', cx + 5); capTop.setAttribute('y1', cyReal); capTop.setAttribute('y2', cyReal);
+  capBot.setAttribute('x1', cx - 5); capBot.setAttribute('x2', cx + 5); capBot.setAttribute('y1', cyWrong); capBot.setAttribute('y2', cyWrong);
+  dotWrong.setAttribute('cx', cx); dotWrong.setAttribute('cy', cyWrong);
+  dotReal.setAttribute('cx', cx); dotReal.setAttribute('cy', cyReal);
+  const gap = Math.abs(real - GRAPH.wrongValue);
+  $('pillReal').textContent = (GRAPH.realLabel || 'real value') + ' ≈ ' + fmtVal(real);
+  if ($('pillGap')) $('pillGap').textContent = 'gap ≈ ' + fmtVal(gap);
+}
+function graphProgress(f) {
+  if (!SVG) return;
+  const a = (GRAPH.sweepFrom != null) ? GRAPH.sweepFrom : (GRAPH.xMax - (GRAPH.xMax - GRAPH.xMin) * 0.05);
+  const b = (GRAPH.sweepTo != null) ? GRAPH.sweepTo : ((GRAPH.xMin + GRAPH.xMax) / 2);
+  let x;
+  if (f < 0.4) x = a;
+  else if (f < 0.74) x = a + (b - a) * ((f - 0.4) / 0.34);
+  else x = b;
+  setX(x);
+  const hiWrong = f >= 0.06 && f < 0.4, hiCurve = f >= 0.4 && f < 0.74, hiGap = f >= 0.74;
+  SVG.classList.toggle('hi-wrong', hiWrong);
+  SVG.classList.toggle('hi-curve', hiCurve);
+  SVG.classList.toggle('emphasize-gap', hiGap);
+  $('pillWrong').classList.toggle('hot', hiWrong);
+}
+
+/* ===== Custom interactive widget (LLM-authored, any visualization) ===== */
+let widgetAPI = null;
+function normalizeWidgetLayout(mount) {
+  Array.from(mount.children).forEach(child => {
+    child.style.setProperty('width', '100%', 'important');
+    child.style.setProperty('max-width', 'none', 'important');
+    child.style.setProperty('min-width', '0', 'important');
+  });
+  mount.querySelectorAll('svg').forEach(svg => {
+    svg.style.setProperty('width', '100%', 'important');
+    svg.style.setProperty('max-width', 'none', 'important');
+    svg.style.setProperty('height', 'auto', 'important');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  });
+}
+function buildWidget() {
+  if (!WIDGET || !WIDGET.enabled) return;
+  const mount = document.getElementById('widgetMount');
+  if (!mount) return;
+  try {
+    widgetAPI = (new Function('mount', WIDGET.js))(mount) || null;
+    normalizeWidgetLayout(mount);
+    requestAnimationFrame(() => {
+      normalizeWidgetLayout(mount);
+      if (widgetAPI && widgetAPI.layout) {
+        try { widgetAPI.layout(); } catch (e) {}
+      }
+    });
+  } catch (e) {
+    console.error('widget build error', e);
+    mount.innerHTML = '<div class="hint-sm">[interactive visualization failed to load]</div>';
+  }
+}
+
+/* =========================================================
+   2. Narration compile
+   ========================================================= */
+function compileNarration(text) {
+  let html = '', plain = '', wordIdx = 0;
+  const regex = /\*\*([^*]+)\*\*|(\s+)|([^\s*]+)/g; let m;
+  while ((m = regex.exec(text))) {
+    if (m[1]) {
+      const segs = m[1].match(/(\s+|[^\s]+)/g) || []; let inner = '';
+      for (const s of segs) { if (/^\s+$/.test(s)) { inner += s; plain += s; } else { inner += `<span class="kw" data-i="${wordIdx}">${s}</span>`; plain += s; wordIdx++; } }
+      html += `<b>${inner}</b>`;
+    } else if (m[2]) { html += m[2]; plain += m[2]; }
+    else if (m[3]) { html += `<span class="kw" data-i="${wordIdx}">${m[3]}</span>`; plain += m[3]; wordIdx++; }
+  }
+  return { html, plain };
+}
+function clearWordHighlight() { document.querySelectorAll('#narration .kw.spoken').forEach(el => el.classList.remove('spoken')); }
+
+/* =========================================================
+   3. Voice picker (for the browser-TTS fallback)
+   ========================================================= */
+let chosenVoice = null;
+const voiceSelect = $('voiceSelect');
+function rankVoice(v) {
+  if (!v.lang || !v.lang.toLowerCase().startsWith('en')) return -999;
+  let s = 0;
+  if (/Natural|Neural/i.test(v.name)) s += 100;
+  if (/Google US English/i.test(v.name)) s += 80;
+  if (/Microsoft (Aria|Jenny|Guy|Emma).*Online/i.test(v.name)) s += 85;
+  if (v.lang === 'en-US') s += 10; if (v.default) s += 2;
+  return s;
+}
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  const all = speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('en'));
+  if (!all.length) return;
+  all.sort((a, b) => rankVoice(b) - rankVoice(a));
+  voiceSelect.innerHTML = '<option value="__auto__">Auto — best available</option>' + all.map(v => `<option value="${v.name}">${v.name}</option>`).join('');
+  chosenVoice = all[0];
+}
+if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); }
+voiceSelect.addEventListener('change', () => {
+  const v = voiceSelect.value;
+  const all = speechSynthesis.getVoices().filter(x => x.lang && x.lang.toLowerCase().startsWith('en'));
+  all.sort((a, b) => rankVoice(b) - rankVoice(a));
+  chosenVoice = v === '__auto__' ? (all[0] || null) : (speechSynthesis.getVoices().find(x => x.name === v) || null);
+});
+
+/* =========================================================
+   4. Players — pre-generated audio file (preferred) or browser TTS
+   ========================================================= */
+let voiceOn = true, subtitleOn = false, playing = false, stepIdx = 0;
+let playbackRate = 1;
+let currentAudio = null, audioRAF = null, fallbackTimer = null;
+const speedSelect = $('speedSelect');
+speedSelect.addEventListener('change', () => {
+  const allowed = [0.5, 0.75, 1, 1.5, 2];
+  const requested = Number(speedSelect.value);
+  playbackRate = allowed.includes(requested) ? requested : 1;
+  speedSelect.value = String(playbackRate);
+  if (currentAudio) currentAudio.playbackRate = playbackRate;
+});
+function setAudioSrcBadge(kind) {
+  const b = $('audioSrc');
+  if (kind === 'studio') { b.textContent = '🎙 OpenAI AI voice'; b.classList.add('studio'); }
+  else { b.textContent = 'Browser TTS'; b.classList.remove('studio'); }
+}
+function stopAudioOnly() {
+  if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio.onended = null; currentAudio.onerror = null; currentAudio = null; }
+  cancelAnimationFrame(audioRAF); audioRAF = null;
+  try { speechSynthesis.cancel(); } catch (e) {}
+  clearTimeout(fallbackTimer); stopViz();
+  $('narration').classList.remove('speaking');
+}
+function stopAllAudio() { stopAudioOnly(); clearWordHighlight(); }
+
+function speakFrom(fromWord, onDone) {
+  stopAudioOnly();
+  fromWord = Math.max(0, Math.min(curWordTotal ? curWordTotal - 1 : 0, fromWord || 0));
+  if (voiceOn && AUDIO && AUDIO[stepIdx]) { playAudioFrom(fromWord, onDone); return; }
+  ttsFrom(fromWord, onDone);
+}
+function playAudioFrom(fromWord, onDone) {
+  setAudioSrcBadge('studio');
+  const a = new Audio(AUDIO[stepIdx]); currentAudio = a;
+  a.playbackRate = playbackRate;
+  a.preservesPitch = true;
+  a.webkitPreservesPitch = true;
+  $('narration').classList.add('speaking');
+  const fromF = curWordTotal ? fromWord / curWordTotal : 0;
+  const done = () => { driveVisual(1); $('narration').classList.remove('speaking'); onDone && onDone(); };
+  const start = () => {
+    const dur = (isFinite(a.duration) && a.duration > 0) ? a.duration : estDur(curPlain) / 1000;
+    try { a.currentTime = fromF * dur; } catch (e) {}
+    a.play().catch(() => ttsFrom(fromWord, onDone));
+    function frame() {
+      if (!currentAudio) return;
+      const d = (isFinite(a.duration) && a.duration > 0) ? a.duration : dur;
+      const f = Math.min(1, a.currentTime / d); vizCurF = f; driveVisual(f);
+      if (!a.paused && !a.ended) audioRAF = requestAnimationFrame(frame);
+    }
+    audioRAF = requestAnimationFrame(frame);
+  };
+  if (a.readyState >= 1) start(); else a.addEventListener('loadedmetadata', start, { once: true });
+  a.onended = () => { if (currentAudio === a) { done(); } };
+  a.onerror = () => { ttsFrom(fromWord, onDone); };
+}
+function ttsFrom(fromWord, onDone) {
+  const fromF = curWordTotal ? fromWord / curWordTotal : 0;
+  const remaining = curWords.slice(fromWord).join(' ');
+  const dur = estDur(remaining);
+  startVizFrom(dur, fromF);
+  setAudioSrcBadge('web');
+  const done = () => { finishViz(); $('narration').classList.remove('speaking'); onDone && onDone(); };
+  if (!voiceOn || !('speechSynthesis' in window) || !remaining) { fallbackTimer = setTimeout(done, dur); return; }
+  try { speechSynthesis.cancel(); } catch (e) {}
+  const u = new SpeechSynthesisUtterance(remaining);
+  if (chosenVoice) u.voice = chosenVoice;
+  u.lang = chosenVoice ? chosenVoice.lang : 'en-US'; u.rate = playbackRate; u.pitch = 1.0; u.volume = 1.0;
+  let ended = false; $('narration').classList.add('speaking');
+  u.onboundary = (e) => { if (e.name && e.name !== 'word' && e.name !== 'sentence') return;
+    const local = (remaining.slice(0, e.charIndex).match(/[^\s]+/g) || []).length; calibrateViz(fromWord + local); };
+  u.onend = () => { if (ended) return; ended = true; done(); };
+  u.onerror = u.onend;
+  fallbackTimer = setTimeout(() => { if (!ended) { ended = true; try { speechSynthesis.cancel(); } catch (e) {} done(); } }, dur + 6000);
+  speechSynthesis.speak(u);
+}
+
+/* =========================================================
+   5. Step runner + gate + controls
+   ========================================================= */
+let curPlain = '', curWords = [], pausedF = null;
+const GATE = GATE_LAST ? STEPS.length - 1 : STEPS.length;   // index gated; == length means nothing gated
+let revealed = !GATE_LAST;
+let revisedResponse = '';
+let retryEvaluated = false;
+let immediateEvaluated = false;
+let immediateCorrect = false;
+function maxStep() {
+  if (!immediateEvaluated || immediateCorrect) return 1;
+  return revealed ? STEPS.length - 1 : GATE - 1;
+}
+function setRetryStatus(message, kind = '') {
+  const status = $('retryStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.className = 'retry-status' + (kind ? ' ' + kind : '');
+}
+function syncRetryGate() {
+  const input = $('retryResponse');
+  const rb = $('revealBtn');
+  if (input && document.activeElement !== input) input.value = revisedResponse;
+  if (revisedResponse && retryEvaluated) {
+    if (rb) { rb.style.display = 'inline-flex'; rb.classList.add('pulse'); }
+  } else {
+    if (rb) { rb.style.display = 'none'; rb.classList.remove('pulse'); }
+  }
+}
+function normalizeRetryAnswer(value) {
+  return String(value || '').toLowerCase().trim()
+    .replace(/[−–—]/g, '-').replace(/[×·]/g, '*')
+    .replace(/\s+/g, '').replace(/^answer[:=]?/, '');
+}
+function localEvaluationFor(retry, value) {
+  if (retry.answer_kind === 'numeric') {
+    const numeric = Number(String(value).replace(/,/g, '').trim());
+    const correct = Number.isFinite(numeric)
+      && Math.abs(numeric - Number(retry.numeric_answer)) <= Number(retry.numeric_tolerance || 0);
+    return { verdict: correct ? 'correct' : 'incorrect', feedback: correct ? retry.correct_feedback : retry.incorrect_feedback };
+  }
+  const normalized = normalizeRetryAnswer(value);
+  const accepted = [...(retry.accepted_answers || []), retry.canonical_answer];
+  if (accepted.some(answer => normalizeRetryAnswer(answer) === normalized)) {
+    return { verdict:'correct', feedback:retry.correct_feedback };
+  }
+  const terms = (retry.partial_key_terms || []).map(normalizeRetryAnswer).filter(Boolean);
+  if (terms.some(term => normalized.includes(term))) {
+    return { verdict:'partial', feedback:retry.partial_feedback };
+  }
+  return { verdict:'incorrect', feedback:retry.incorrect_feedback };
+}
+function localRetryEvaluation(value) { return localEvaluationFor(RETRY, value); }
+function localImmediateEvaluation(value) {
+  const normalized = normalizeRetryAnswer(value);
+  const accepted = [...(IMMEDIATE_RETRY.accepted_answers || []), IMMEDIATE_RETRY.canonical_answer]
+    .map(normalizeRetryAnswer).filter(Boolean);
+  const mentionsAcceptedAnswer = accepted.some(answer => normalized.includes(answer));
+  if (mentionsAcceptedAnswer) {
+    return {
+      verdict:'partial',
+      feedback:'Partly correct. Your revised answer may be right, but the reasoning still needs to be checked.'
+    };
+  }
+  return localEvaluationFor(IMMEDIATE_RETRY, value);
+}
+
+function setImmediateStatus(message, kind = '') {
+  const status = $('immediateRetryStatus');
+  if (!status) return;
+  status.textContent = message;
+  status.className = 'retry-status' + (kind ? ' ' + kind : '');
+}
+
+async function submitImmediateResponse() {
+  const input = $('immediateRetryResponse');
+  const value = input ? input.value.trim() : '';
+  if (!value) {
+    setImmediateStatus('Enter a revised answer and briefly explain what you changed.', 'error');
+    input?.focus();
+    return;
+  }
+  const button = $('immediateRetrySubmit');
+  const fallback = localImmediateEvaluation(value);
+  const controller = new AbortController();
+  const feedbackTimer = setTimeout(() => controller.abort(), 20000);
+  if (button) { button.disabled = true; button.textContent = 'Checking…'; }
+  let result = fallback;
+  try {
+    const response = await fetch('/api/retry-feedback', {
+      method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+      body:JSON.stringify({
+        prompt: IMMEDIATE_RETRY.prompt,
+        question_context: QUESTION_CONTEXT,
+        original_response: ORIGINAL_RESPONSE,
+        canonical_answer: IMMEDIATE_RETRY.canonical_answer,
+        accepted_answers: IMMEDIATE_RETRY.accepted_answers,
+        student_response: value,
+        fallback_verdict: fallback.verdict,
+        knowledge_component: IMMEDIATE_RETRY.knowledge_component,
+        feedback_stage: 'openai_section2_retry',
+        provider: FEEDBACK_MODEL.provider,
+        model: FEEDBACK_MODEL.model
+      })
+    });
+    if (!response.ok) throw new Error('Response feedback unavailable');
+    const checked = await response.json();
+    if (checked && ['correct','partial','incorrect'].includes(checked.verdict) && checked.feedback) result = checked;
+  } catch (error) {
+    result = fallback;
+  } finally {
+    clearTimeout(feedbackTimer);
+    if (button) { button.disabled = false; button.textContent = 'Check response'; }
+  }
+  immediateEvaluated = true;
+  immediateCorrect = result.verdict === 'correct';
+  setImmediateStatus(result.feedback, result.verdict);
+  if (input) input.disabled = true;
+  if (button) {
+    button.disabled = true;
+    button.textContent = immediateCorrect ? 'Retry complete' : 'Response checked';
+  }
+  if (immediateCorrect) {
+    $('screenProgress').style.width = '100%';
+  } else {
+    document.querySelectorAll('.dots .dot').forEach((dot, index) => {
+      if (index >= 2) dot.classList.remove('conditionally-hidden');
+    });
+    $('screenProgress').style.width = '40%';
+    $('nextBtn').focus();
+  }
+}
+async function submitRevisedResponse() {
+  const input = $('retryResponse');
+  const value = input ? input.value.trim() : '';
+  if (!value) {
+    revisedResponse = '';
+    retryEvaluated = false;
+    setRetryStatus('Enter a revised response before revealing the answer.', 'error');
+    const rb = $('revealBtn'); if (rb) { rb.style.display = 'none'; rb.classList.remove('pulse'); }
+    if (input) input.focus();
+    return;
+  }
+  const button = $('retrySubmit');
+  const fallback = localRetryEvaluation(value);
+  const controller = new AbortController();
+  const feedbackTimer = setTimeout(() => controller.abort(), 20000);
+  if (button) { button.disabled = true; button.textContent = 'Checking…'; }
+  let result = fallback;
+  try {
+    const response = await fetch('/api/retry-feedback', {
+      method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+      body:JSON.stringify({
+        prompt: RETRY.prompt,
+        canonical_answer: RETRY.canonical_answer,
+        accepted_answers: RETRY.accepted_answers,
+        student_response: value,
+        fallback_verdict: fallback.verdict,
+        knowledge_component: RETRY.knowledge_component,
+        feedback_stage: 'openai_section3',
+        provider: FEEDBACK_MODEL.provider,
+        model: FEEDBACK_MODEL.model
+      })
+    });
+    if (!response.ok) throw new Error('Response feedback unavailable');
+    const checked = await response.json();
+    if (checked && ['correct','partial','incorrect'].includes(checked.verdict) && checked.feedback) result = checked;
+  } catch (error) {
+    result = fallback;
+  } finally {
+    clearTimeout(feedbackTimer);
+    if (button) { button.disabled = false; button.textContent = 'Check response'; }
+  }
+  revisedResponse = value;
+  retryEvaluated = true;
+  const reviewText = $('retryReviewText'); if (reviewText) reviewText.textContent = revisedResponse;
+  setRetryStatus(result.feedback, result.verdict);
+  syncRetryGate();
+  const rb = $('revealBtn'); if (rb) rb.focus();
+}
+function showGate() {
+  playing = false; stopAudioOnly();
+  showScene('encourage');                 // left screen invites the student to try first
+  const prompt = RETRY.prompt || compileNarration((STEPS[Math.max(0, GATE - 1)] || {}).text || '').plain;
+  const promptBox = $('retryPrompt'); if (promptBox) promptBox.textContent = prompt;
+  const review = $('retryReview'); if (review) review.hidden = true;
+  if (!retryEvaluated) setRetryStatus('');
+  syncRetryGate();
+  $('narration').innerHTML = "<b>Your turn:</b> apply the worked example, then check your response.";
+  if (!revisedResponse && $('retryResponse')) setTimeout(() => $('retryResponse').focus(), 0);
+}
+function loadStep(i) {
+  const step = STEPS[i]; stepIdx = i;
+  const { html, plain } = compileNarration(step.text);
+  $('narration').innerHTML = html;
+  showScene(step.scene); setupCues(step.scene, plain);
+  curPlain = plain; curWords = plain.match(/[^\s]+/g) || []; pausedF = null; vizCurF = 0;
+  driveVisual(0); clearWordHighlight();
+  const visibleStepCount = (!immediateEvaluated || immediateCorrect) ? 2 : STEPS.length;
+  $('screenProgress').style.width = ((i + 1) / visibleStepCount * 100) + '%';
+  document.querySelectorAll('.dots .dot').forEach((d, idx) => { d.classList.toggle('active', idx === i); d.classList.toggle('done', idx < i); });
+  const rb = $('revealBtn'); if (rb) { rb.style.display = 'none'; rb.classList.remove('pulse'); }
+  const review = $('retryReview'); if (review) review.hidden = !(revealed && i === GATE && revisedResponse);
+}
+function advance() {
+  const next = stepIdx + 1;
+  if (next > maxStep()) { playing = false; if (!revealed && next === GATE) showGate(); return; }
+  loadStep(next); speakFrom(0, () => {
+    if (revealed && next === STEPS.length - 1) syncLearningExtras(true, true);
+    if (playing) setTimeout(advance, 320);
+  });
+}
+function playStep(i) { i = Math.max(0, Math.min(STEPS.length - 1, i)); stopAllAudio(); loadStep(i); speakFrom(0, () => {
+  if (revealed && i === STEPS.length - 1) syncLearningExtras(true, true);
+  if (playing) setTimeout(advance, 320);
+}); }
+function seekToWord(i) {
+  if (!curWords.length) return;
+  i = Math.max(0, Math.min(curWords.length - 1, i));
+  const f = curWordTotal ? i / curWordTotal : 0;
+  if (playing) { speakFrom(i, () => { if (playing) setTimeout(advance, 320); }); }
+  else { stopAudioOnly(); pausedF = f; vizCurF = f; driveVisual(f); }
+}
+
+// dots
+const dotsEl = $('dots');
+dotsEl.innerHTML = STEPS.map((_, i) => `<button class="dot${(GATE_LAST && i === GATE) ? ' locked' : ''}${i >= 2 ? ' conditionally-hidden' : ''}" data-step="${i}" title="${(GATE_LAST && i === GATE) ? 'Locked — reveal the answer' : 'Step ' + (i + 1)}"></button>`).join('');
+document.querySelectorAll('.dots .dot').forEach((d, i) => { d.onclick = () => { if (i > maxStep()) { if (!revealed) showGate(); return; } playStep(i); }; });
+if ($('immediateRetrySubmit')) $('immediateRetrySubmit').addEventListener('click', submitImmediateResponse);
+if ($('immediateRetryResponse')) $('immediateRetryResponse').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitImmediateResponse(); }
+});
+$('narration').addEventListener('click', (e) => { const kw = e.target.closest('.kw'); if (!kw) return; const i = parseInt(kw.dataset.i, 10); if (!isNaN(i)) seekToWord(i); });
+if ($('retrySubmit')) $('retrySubmit').addEventListener('click', submitRevisedResponse);
+if ($('retryResponse')) $('retryResponse').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitRevisedResponse(); }
+});
+
+$('playBtn').onclick = () => {
+  playing = true;
+  if (stepIdx >= STEPS.length) { stepIdx = 0; loadStep(0); }
+  if (pausedF != null && curWordTotal) { speakFrom(Math.floor(pausedF * curWordTotal), () => { if (playing) setTimeout(advance, 320); }); }
+  else { loadStep(stepIdx); speakFrom(0, () => { if (playing) setTimeout(advance, 320); }); }
+};
+$('pauseBtn').onclick = () => { playing = false; pausedF = vizCurF; stopAudioOnly(); };
+$('prevBtn').onclick = () => playStep(stepIdx - 1);
+$('nextBtn').onclick = () => {
+  if (stepIdx === 1 && !immediateEvaluated) { $('immediateRetryResponse')?.focus(); return; }
+  if (stepIdx === 1 && immediateCorrect) return;
+  if (stepIdx + 1 > maxStep()) { if (!revealed && stepIdx + 1 === GATE) showGate(); return; }
+  playStep(stepIdx + 1);
+};
+$('revealBtn').onclick = () => {
+  if (GATE_LAST && (!revisedResponse || !retryEvaluated)) {
+    showGate(); setRetryStatus('Check your response before revealing the answer.', 'error'); return;
+  }
+  revealed = true; $('revealBtn').style.display = 'none'; $('revealBtn').classList.remove('pulse');
+  syncLearningExtras(true);
+  const gd = document.querySelectorAll('.dots .dot')[GATE]; if (gd) gd.classList.remove('locked');
+  playing = true; playStep(GATE);
+};
+$('restartBtn').onclick = () => {
+  playing = false; stopAllAudio(); pausedF = null;
+  revisedResponse = '';
+  retryEvaluated = false;
+  immediateEvaluated = false;
+  immediateCorrect = false;
+  if (GATE_LAST) { revealed = false; const gd = document.querySelectorAll('.dots .dot')[GATE]; if (gd) gd.classList.add('locked'); }
+  syncLearningExtras(revealed);
+  if ($('retryResponse')) $('retryResponse').value = '';
+  if ($('immediateRetryResponse')) { $('immediateRetryResponse').value = ''; $('immediateRetryResponse').disabled = false; }
+  if ($('immediateRetrySubmit')) { $('immediateRetrySubmit').disabled = false; $('immediateRetrySubmit').textContent = 'Check response'; }
+  setImmediateStatus('');
+  setRetryStatus('');
+  if ($('retryReview')) $('retryReview').hidden = true;
+  if ($('retryReviewText')) $('retryReviewText').textContent = '';
+  if ($('transferAnswer')) $('transferAnswer').value = '';
+  if ($('transferFeedback')) $('transferFeedback').className = 'transfer-feedback';
+  $('revealBtn').style.display = 'none';
+  loadStep(0); $('narration').innerHTML = 'Press <b>▶</b> to walk through your answer.';
+  document.querySelectorAll('.dots .dot').forEach((d, idx) => {
+    if (!(GATE_LAST && idx === GATE)) d.classList.remove('done');
+    d.classList.toggle('conditionally-hidden', idx >= 2);
+  });
+};
+$('muteBtn').onclick = (e) => { voiceOn = !voiceOn; e.target.textContent = voiceOn ? '🔊 Sound' : '🔇 Muted'; if (!voiceOn) stopAudioOnly(); };
+$('subBtn').onclick = (e) => {
+  subtitleOn = !subtitleOn;
+  e.target.textContent = subtitleOn ? 'CC On' : 'CC Off';
+  e.target.setAttribute('aria-pressed', String(subtitleOn));
+  $('narration').classList.toggle('hidden', !subtitleOn);
+};
+
+/* ===== init ===== */
+buildGraph();
+buildWidget();
+syncLearningExtras(revealed);
+loadStep(0);
+$('narration').classList.add('hidden');
+$('narration').innerHTML = 'Press <b>▶</b> to begin.';
+</script>
+</body>
+</html>

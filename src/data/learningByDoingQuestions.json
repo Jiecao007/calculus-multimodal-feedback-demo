@@ -1,0 +1,1243 @@
+[
+  {
+    "id": "223acb6f-92d9-4a63-9582-08d061864f02",
+    "uuid": "223acb6f-92d9-4a63-9582-08d061864f02",
+    "title": "Learning-by-doing 1.1",
+    "sourceChapter": "Chapter 3.1",
+    "section": "The tangent problem",
+    "learningStep": "1.1",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.2.1",
+    "ksaDescription": "Explain the difference between the average rate of change and the instantaneous rate of change.",
+    "skill": "Choose intervals approaching the target input from both sides.",
+    "question": "A good strategy for determining the instantaneous rate of change is to use intervals on both sides of $a$ that are getting closer to $a$.\nWhich table demonstrates the strategy?",
+    "questionImages": [],
+    "sequenceNumber": 1,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "Interval | $[0.9,1]$ | $[0.99,1]$ | $[0.999,1]$ | $[0.9999,1]$\n$m_{\\text{sec}}$ | $\\;$ | $\\;$ | $\\;$ | $\\;$",
+        "images": [],
+        "explanation": "While these intervals are reasonable, they are only approaching $a = 1$ from one side. The best strategy is to also include intervals approaching $a = 1$ from the other side.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "Interval | $[0.9,1]$ | $[0.99,1]$ | $[1,1.01]$ | $[1,1.1]$\n$m_{\\text{sec}}$ | $\\;$ | $\\;$ | $\\;$ | $\\;$",
+        "images": [],
+        "explanation": "This table includes intervals that are:\n\n\n\nbegin with a value smaller than $a = 1$, like $[0.9,1]$ and $[0.99,1]$; and\n\nend with a value larger than $a = 1$, like $[1,1.01]$ and $[1,1.1]$.\n\nThese intervals are also getting closer to $a = 1$. For example, $[0.9,1] \\rightarrow [0.99.1]$ shrinks the interval while keeping $1$ as the endpoint.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "Interval | $[1,1.0001]$ | $[1,1.001]$ | $[1,1.01]$ | $[1,1.1]$\n$m_{\\text{sec}}$ | $\\;$ | $\\;$ | $\\;$ | $\\;$",
+        "images": [],
+        "explanation": "While these intervals are reasonable, they are only approaching $a = 1$ from one side. The best strategy is to also include intervals approaching $a = 1$ from the other side.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "3701440f-1c00-4959-8a50-897222e97cd6",
+    "uuid": "3701440f-1c00-4959-8a50-897222e97cd6",
+    "title": "Learning-by-doing 1.2",
+    "sourceChapter": "Chapter 3.1",
+    "section": "The tangent problem",
+    "learningStep": "1.2",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.2.5",
+    "ksaDescription": "Estimate the slope of a tangent line.",
+    "skill": "Estimate instantaneous rate from a tangent-line slope.",
+    "question": "From the graph, which estimate for the instantaneous rate of change at $x=4$ correctly uses two points on the tangent line?",
+    "questionImages": [
+      {
+        "src": "https://d66ukmsdxccfj.cloudfront.net/030202_fu_p3_q1_6.png",
+        "alt": "Question figure"
+      }
+    ],
+    "sequenceNumber": 2,
+    "sourceItemType": "ShortAnswer",
+    "deliveryAdaptation": "Source-bank ShortAnswer adapted to multiple choice; source UUID, KSA, stem construct, and correct answer retained.",
+    "correctIndex": 0,
+    "options": [
+      {
+        "label": "$2$, because $\\dfrac{9-7}{5-4}=2$.",
+        "explanation": "Correct. The tangent line passes near $(4,7)$ and $(5,9)$, so its slope is $\\dfrac{\\text{rise}}{\\text{run}}=\\dfrac{9-7}{5-4}=2$.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$\\dfrac{1}{2}$, because $\\dfrac{5-4}{9-7}=\\dfrac{1}{2}$.",
+        "explanation": "This reverses the slope ratio. Slope is vertical change divided by horizontal change, so use $(9-7)/(5-4)$, not its reciprocal.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$7$, because the tangent point is $(4,7)$.",
+        "explanation": "$7$ is the function value at $x=4$, not a rate of change. A slope requires changes between two points on the tangent line.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$9$, because the tangent line also passes near $(5,9)$.",
+        "explanation": "$9$ is another $y$-coordinate, not the slope. Use both points to calculate rise over run.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "8e566fd8-f8f4-401a-8ec2-a5976d75072f",
+    "uuid": "8e566fd8-f8f4-401a-8ec2-a5976d75072f",
+    "title": "Learning-by-doing 1.3",
+    "sourceChapter": "Chapter 3.1",
+    "section": "The tangent problem",
+    "learningStep": "1.3",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.2.4",
+    "ksaDescription": "Relate the slope of a tangent line to the instantaneous rate of change.",
+    "skill": "Interpret instantaneous rate as tangent-line slope.",
+    "question": "The instantaneous rate of change when $x= 3$ is $6$ means the $\\underline{\\phantom{XXXXXX}}$ of the tangent line at $x=3$ is $6$.",
+    "questionImages": [],
+    "sequenceNumber": 3,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "$y$-intercept",
+        "images": [],
+        "explanation": "The instantaneous rate of change when $x=3$ is the slope of the tangent line at $x=3$. The $y$-intercept is a point, not a slope.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$x$-intercept",
+        "images": [],
+        "explanation": "The instantaneous rate of change when $x=3$ is the slope of the tangent line at $x=3$. The $x$-intercept is a point, not a slope.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "slope",
+        "images": [],
+        "explanation": "The instantaneous rate of change when $x = 3$ is the slope of the tangent line to the curve at $x=3$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "a03cba43-4904-45cb-b1ce-915281df5943",
+    "uuid": "a03cba43-4904-45cb-b1ce-915281df5943",
+    "title": "Learning-by-doing 1.4",
+    "sourceChapter": "Chapter 3.1",
+    "section": "The tangent problem",
+    "learningStep": "1.4",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.2.3",
+    "ksaDescription": "Find the derivative at a point as the limit of a difference quotient.",
+    "skill": "Recognize secant lines approaching a tangent line.",
+    "question": "As $h$ approaches $0$, the secant line approaches the $\\underline{\\phantom{XXXXXX}}.$",
+    "questionImages": [],
+    "sequenceNumber": 4,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "function curve",
+        "images": [],
+        "explanation": "While the secant line remains on the curve at two points, the secant line doesn’t approach the entire curve. The secant line settles into the tangent line as the two points move closer together.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "tangent line",
+        "images": [],
+        "explanation": "As $h$ gets closer to $0$, the secant line approaches the tangent line at the point $(a,f(a))$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$x$-axis",
+        "images": [],
+        "explanation": "The secant line doesn’t necessarily move toward the\n$x$\n-axis as\n$h$\napproaches\n$0$\n. The secant line settles into the tangent line as the two points move closer together.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$y$-axis",
+        "images": [],
+        "explanation": "The secant line doesn’t move toward the $y$-axis as $h$ approaches $0$. The secant line settles into the tangent line as the two points move closer together.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "1aa33cbb-b591-417f-920a-76e649948fbb",
+    "uuid": "1aa33cbb-b591-417f-920a-76e649948fbb",
+    "title": "Learning-by-doing 1.5",
+    "sourceChapter": "Chapter 3.1",
+    "section": "The tangent problem",
+    "learningStep": "1.5",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.2.3",
+    "ksaDescription": "Find the derivative at a point as the limit of a difference quotient.",
+    "skill": "Represent a derivative at a point with a difference-quotient limit.",
+    "question": "The derivative of $f$ at $a = 2$ is represented by $\\underline{\\phantom{XXXXXX}}$.",
+    "questionImages": [],
+    "sequenceNumber": 5,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "$f^ \\prime(2) = \\displaystyle \\lim_{x \\to 2} \\frac{x^2 - 4}{x + 2}$",
+        "images": [],
+        "explanation": "For $f^ \\prime(a)$, the denominator in the limit is $x - a$, not $x + 2$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$f^ \\prime(2) = \\displaystyle \\lim_{x \\to 4} \\frac{x^2 - 4}{x - 2}$",
+        "images": [],
+        "explanation": "When finding $f^ \\prime(a)$, take the limit as $x \\to a$, not $x \\to f(a)$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$f^ \\prime(2) = \\displaystyle \\lim_{x \\to 2} \\frac{x^2 - 4}{x - 2}$",
+        "images": [],
+        "explanation": "Because\n$f(x)=x^2$\n,\n$f(2) = 2^2 =4$\n. We use the limit definition of the derivative with\n$a = 2$\n.\n$\\begin{align*}\nf^ \\prime(2) &= \\displaystyle \\lim_{x \\to 2} \\frac{f(x) - f(2)}{x - 2} \\\\\n&= \\lim_{x \\to 2} \\frac{x^2 - 4}{x - 2} && \\text{Substitute}\\\\\n\\end{align*}$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      },
+      {
+        "label": "$f^ \\prime(2) = \\displaystyle \\lim_{x \\to 2} \\frac{x^2 + 4}{x - 2}$",
+        "images": [],
+        "explanation": "The numerator of\n$f^ \\prime(a)$\nis\n$f(x)-f(a)$\n, not\n$f(x) + f(a)$\n.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "The tangent problem feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "e2f98401-ff7b-400f-8f38-8f4b2ae2a379",
+    "uuid": "e2f98401-ff7b-400f-8f38-8f4b2ae2a379",
+    "title": "Learning-by-doing 2.1",
+    "sourceChapter": "Chapter 3.2",
+    "section": "From one slope to a derivative function",
+    "learningStep": "2.1",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Connect a tangent slope from two line points to a derivative value.",
+    "question": "The tangent line to the graph of $f$ at $P=(3,9)$ also passes through $Q=(4,15)$. What is $f'(3)$?",
+    "questionImages": [],
+    "sequenceNumber": 6,
+    "instructionalAdaptation": "Two-point tangent-line context added so the item assesses the connection between tangent slope and derivative value without requiring a derivative rule.",
+    "feedbackRevision": "two-point-tangent-v2",
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "$3$",
+        "explanation": "$3$ is the input where the tangent is drawn. The tangent slope is $\\dfrac{15-9}{4-3}=6$, and that slope equals $f'(3)$.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "From one slope to a derivative function feedback"
+        }
+      },
+      {
+        "label": "$6$",
+        "explanation": "Correct. The tangent slope is $\\dfrac{15-9}{4-3}=6$. Because a derivative value is the tangent-line slope at the same input, $f'(3)=6$.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "From one slope to a derivative function feedback"
+        }
+      },
+      {
+        "label": "$9$",
+        "explanation": "$9$ is the function value at the tangent point $P=(3,9)$, not the slope. Using $P$ and $Q$ gives tangent slope $6$, so $f'(3)=6$.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "From one slope to a derivative function feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "b6ed4547-b4a0-4f52-b6de-8fff61cdaf5c",
+    "uuid": "b6ed4547-b4a0-4f52-b6de-8fff61cdaf5c",
+    "title": "Learning-by-doing 2.2",
+    "sourceChapter": "Chapter 3.2",
+    "section": "From one slope to a derivative function",
+    "learningStep": "2.2",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Combine pointwise tangent slopes into the graph of the derivative.",
+    "question": "The graph of $f(x)$ is given.\n\n\nWhich of the following could be the graph of the derivative function $f^\\prime(x)?$",
+    "questionImages": [
+      {
+        "src": "https://d66ukmsdxccfj.cloudfront.net/qs-2.1.4.3-q2.png",
+        "alt": "Function f(x) with tangent lines showing slopes f'(1), f'(2), and f'(7) at x = 1, 2, and 7 on an xy-plane."
+      }
+    ],
+    "sequenceNumber": 7,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q2_a.png",
+            "alt": "f'(x) on the x-y plane, decreasing and concave up, with labeled points (1, f'(1)), (2, f'(2)), (7, f'(7)); f'(x) approaches a horizontal asymptote as x increases."
+          }
+        ],
+        "explanation": "The function $f(x)$ is always decreasing, so the graph of the derivative will be below the $x$-axis, not above the $x$-axis.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "From one slope to a derivative function feedback"
+        }
+      },
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_q2_p2_b.png",
+            "alt": "Derivative f'(x) on Cartesian plane, showing points at x = 1, 2, 7; curve is concave down and has a local maximum near x = 4."
+          }
+        ],
+        "explanation": "The function $f(x)$ is always decreasing, so the graph of the derivative is below the $x$-axis. However, the slope of the tangent line to $f(x)$ becomes less steep moving from left to right, so the graph of the derivative has values that are getting closer to $0.$ This graph includes values that get further from $0$ moving from left to right.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "From one slope to a derivative function feedback"
+        }
+      },
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q2_c.png",
+            "alt": "Derivative f'(x) on an xy-plane, showing points at (1, f'(1)), (2, f'(2)), and (7, f'(7)); curve increases then levels off."
+          }
+        ],
+        "explanation": "The function $f(x)$ is always decreasing, so the graph of the derivative is below the $x$-axis. Also, the slope of the tangent line to $f(x)$ becomes less steep moving from left to right, so the graph of the derivative has values that are getting closer to $0$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "From one slope to a derivative function feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "1f80a075-c070-453d-81fd-ca0bbb5baf3d",
+    "uuid": "1f80a075-c070-453d-81fd-ca0bbb5baf3d",
+    "title": "Learning-by-doing 2.3",
+    "sourceChapter": "Chapter 3.2",
+    "section": "From one slope to a derivative function",
+    "learningStep": "2.3",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Explain the meaning of a constant derivative function.",
+    "question": "The derivative of the linear function $f(x) = 5x - 7$ is $f'(x) = 5$. What does that mean for the instantaneous rate of change of $f(x)$?\n\nRespond in 1–2 sentences. State what remains constant and what that says about the original function.",
+    "questionImages": [],
+    "sequenceNumber": 8,
+    "type": "free-response",
+    "longResponse": true,
+    "answer": {
+      "value": "The derivative of\n$f(x)$\nis a constant function. So the instantaneous rate of change will be the same at every point. This reflects the fact that linear functions have a constant rate of change.",
+      "accepted": [
+        "constant rate",
+        "same at every point",
+        "same for every x",
+        "5 everywhere",
+        "always 5"
+      ]
+    },
+    "freeResponseOption": {
+      "label": "The derivative of\n$f(x)$\nis a constant function. So the instantaneous rate of change will be the same at every point. This reflects the fact that linear functions have a constant rate of change.",
+      "explanation": "The derivative of\n$f(x)$\nis a constant function. So the instantaneous rate of change will be the same at every point. This reflects the fact that linear functions have a constant rate of change.",
+      "visualExplanation": {
+        "kind": "video-feedback",
+        "title": "From one slope to a derivative function feedback"
+      }
+    }
+  },
+  {
+    "id": "d5663867-f25a-4ef5-89ae-db628c4c11fc",
+    "uuid": "d5663867-f25a-4ef5-89ae-db628c4c11fc",
+    "title": "Learning-by-doing 3.1",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Build the difference quotient",
+    "learningStep": "3.1",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Construct f(x+h) by replacing every occurrence of x.",
+    "question": "For $f(x)=x^2-5x$, to find $f'(x)$ using the limit definition, we first need $f(x+h)=\\underline{\\phantom{XXXXXX}}$.",
+    "questionImages": [],
+    "sequenceNumber": 9,
+    "sourceContextRestored": true,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "$x^2 - 5(x+h)$",
+        "images": [],
+        "explanation": "In this option, $(x+h)$ has been substituted into the $-5x$ term but not the $x^2$ term. Substitute $x+h$ for $x$ in every term of $f(x) = x^2-5x$ to get $f(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$(x+h)^2 - 5x$",
+        "images": [],
+        "explanation": "In this option, $(x+h)$ has been substituted into the $x^2$ term but not the $-5x$ term. Substitute $x+h$ for $x$ in every term of $f(x) = x^2-5x$ to get $f(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$(x+h)^2 - 5(x+h)$",
+        "images": [],
+        "explanation": "Substitute $x+h$ for every $x$ in $f(x) = x^2 - 5x$ to get $f(x+h) = (x+h)^2 - 5(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "3d13d132-da80-4fd8-872b-d5e12f0f7d5a",
+    "uuid": "3d13d132-da80-4fd8-872b-d5e12f0f7d5a",
+    "title": "Learning-by-doing 3.2",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Build the difference quotient",
+    "learningStep": "3.2",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Preserve parentheses when subtracting f(x).",
+    "question": "We have found:\n$f(x+h) = (x+h)^2 - 5(x+h)$\nSubstituting into the limit definition of the derivative,\n$f^ \\prime(x) = \\underline{\\phantom{XXXXXX}}.$",
+    "questionImages": [],
+    "sequenceNumber": 10,
+    "correctIndex": 0,
+    "options": [
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{((x+h)^2 - 5(x+h) ) - (x^2 - 5x )}{h}$",
+        "images": [],
+        "explanation": "Substituting,\n$\\begin{align*}\nf^\\prime(x) &= \\lim_{h \\to 0} \\dfrac{f(x+h)-f(x)}{h} && \\text{Limit definition of } f^\\prime(x)\\\\\n&= \\lim_{h \\to 0} \\dfrac{((x+h)^2 - 5(x+h)) - (x^2 - 5x)}{h} && \\text{Substitute }\\\\\n\\end{align*}$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{((x+h)^2 - 5(x+h) ) - x^2 - 5x }{h}$",
+        "images": [],
+        "explanation": "The expression\n$-x^2-5x$\ndoes not use parentheses appropriately.\nThe\n$- f(x)$\nin the numerator means each term in\n$f(x)$\nis subtracted. Replace\n$f(x)$\nusing parentheses around\n$(x^2-5x).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{x^2 - 5x -((x+h)^2 - 5(x+h) )}{h}$",
+        "images": [],
+        "explanation": "The numerator is $f(x+h) - f(x)$, not $f(x) - f(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "f56fbd44-a702-43b8-997e-7f1c79de6fa3",
+    "uuid": "f56fbd44-a702-43b8-997e-7f1c79de6fa3",
+    "title": "Learning-by-doing 3.3",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Build the difference quotient",
+    "learningStep": "3.3",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Write and interpret the numerator f(x+h)-f(x).",
+    "question": "For $f(x)=-2x^2+6x-7$, the limit definition is $f'(x)=\\displaystyle \\lim_{h \\to 0} \\dfrac{\\boxed{\\phantom{XXXXXXXXXX}}}{h}$. Which expression belongs in the numerator?",
+    "questionImages": [],
+    "sequenceNumber": 11,
+    "sourceContextRestored": true,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "$(-2x+h^2 + 6x+h - 7)-(-2x^2 + 6x - 7)$",
+        "images": [],
+        "explanation": "The term\n$(x+h)$\nis not appropriately substituted with parentheses when finding\n$f(x+h)$. Correct substitution gives\n$f(x+h) = -2(x+h)^2 + 6(x+h) - 7$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$(-2(x+h)^2 + 6(x+h) - 7) - (-2x^2 + 6x - 7)$",
+        "images": [],
+        "explanation": "The value of $f(x+h)$ is found by substituting $(x+h)$ with parentheses for every instance of $x$ in $f(x) = -2x^2 + 6x - 7$.\n\n\n\n$\\begin{align*}\nf^ \\prime(x) &= \\displaystyle \\lim_{h \\to 0} \\dfrac{f(x+h) - f(x)}{h} \\\\\n&= \\lim_{h \\to 0} \\dfrac{(-2(x+h)^2 + 6(x+h) - 7) - (-2x^2 + 6x - 7) }{h} && \\text{Substitute } f(x+h) \\text{ and } f(x) \\\\\n\\end{align*}$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$(-2(x+h)^2 + 6(x+h) - 7) - 2x^2 + 6x - 7$",
+        "images": [],
+        "explanation": "Parentheses are needed around $2x^2 + 6x - 7$. So $-f(x)$ is written as $-(-2x^2 + 6x - 7)$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "740ab5b9-bd34-4358-908f-3a0fa89422d4",
+    "uuid": "740ab5b9-bd34-4358-908f-3a0fa89422d4",
+    "title": "Learning-by-doing 3.4",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Build the difference quotient",
+    "learningStep": "3.4",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Assemble the complete difference quotient by dividing the output change by h.",
+    "question": "We have found:\n$f(x+h) = 5(x+h)^2$\nSubstituting into the limit definition of the derivative, $f^ \\prime(x) = \\underline{\\phantom{XXXXXX}}$.",
+    "questionImages": [],
+    "sequenceNumber": 12,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{5(x+h)^2 }{h}$",
+        "images": [],
+        "explanation": "The numerator includes a $-f(x)$ term. So the numerator is $f(x+h)-f(x),$ not just $f(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{5(x+h)^2 - 5x^2}{h}$",
+        "images": [],
+        "explanation": "$\\begin{align*}\nf^ \\prime(x) &= \\lim_{h \\to 0} \\dfrac{f(x+h) - f(x)}{h} && \\text{Limit defintion of } f^ \\prime(x)\\\\\n&= \\lim_{h \\to 0} \\dfrac{5(x+h)^2 - 5x^2}{h} && \\text{Substitute}\n\\end{align*}$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{5x^2 - 5(x+h)^2}{h}$",
+        "images": [],
+        "explanation": "The numerator is $f(x+h) - f(x)$, not $f(x) - f(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Build the difference quotient feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "5dec06e8-003c-4517-9176-49e893a94a5e",
+    "uuid": "5dec06e8-003c-4517-9176-49e893a94a5e",
+    "title": "Learning-by-doing 4.1",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Find derivative functions from limits",
+    "learningStep": "4.1",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Represent the derivative function of a constant.",
+    "question": "The limit form of the derivative of a function $f(x)$ is $f'(x) = \\displaystyle \\lim_{h \\to 0} \\dfrac{f(x+h) - f(x)}{h}$. So the derivative of the constant function $f(x) = 5$ can be written as $\\underline{\\phantom{XXXXXX}}$.",
+    "questionImages": [],
+    "sequenceNumber": 13,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{5}{h}$",
+        "images": [],
+        "explanation": "The numerator for the limit definition is $f(x+h) - f(x)$. This option is missing $-f(x)$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{5 - 5}{h}$",
+        "images": [],
+        "explanation": "The constant function $f(x) = 5$ always outputs $5.$ So $f(x+h) = 5$.\n\n\n$\\begin{align*}\nf(x) &= 5\\\\\nf(x+h) &= 5\\\\\nf^ \\prime(x) &= \\lim_{h \\to 0} \\dfrac{f(x+h) - f(x)}{h}\\\\\n&= \\lim_{h \\to 0} \\dfrac{\\overbrace{5}^{f(x+h)} - \\overbrace{5}^{f(x)}}{h}\\\\\n\\end{align*}$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0} \\dfrac{5 + h - 5}{h}$",
+        "images": [],
+        "explanation": "The value of $f(x+h)$\nis not\n$5+h$\n. Instead,\n$f(x+h) = 5$\nbecause the constant function $f$ always outputs\n$5$\n.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "75db8e7e-99b9-42b8-908f-74d10e534f59",
+    "uuid": "75db8e7e-99b9-42b8-908f-74d10e534f59",
+    "title": "Learning-by-doing 4.2",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Find derivative functions from limits",
+    "learningStep": "4.2",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Construct the derivative function of a linear function.",
+    "question": "We have found:\n$f(x+h) = 5(x+h)-7$\nSubstitute into the limit definition of the derivative to get\n$f^ \\prime(x) = \\underline{\\phantom{XXXXXX}}.$",
+    "questionImages": [],
+    "sequenceNumber": 14,
+    "correctIndex": 0,
+    "options": [
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0}\\dfrac{(5(x+h)-7)-(5x-7)}{h}$",
+        "images": [],
+        "explanation": "Substituting,\n$\\begin{align*}\nf^\\prime(x) &= \\lim_{h \\to 0} \\dfrac{f(x+h)-f(x)}{h} && \\text{Limit definition of } f^\\prime(x)\\\\\n&= \\lim_{h \\to 0} \\dfrac{(5(x+h) - 7) - (5x - 7)}{h} && \\text{Substitute }\\\\\n\\end{align*}$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0}\\dfrac{(5(x+h)-7)- 5x - 7}{h}$",
+        "images": [],
+        "explanation": "The expression\n$- 5x - 7$\ndoes not use parentheses appropriately.\nThe\n$- f(x)$\nin the numerator means each term in\n$f(x)$\nis subtracted. Replace\n$f(x)$\nusing parentheses around\n$(5x-7).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "$\\displaystyle \\lim_{h \\to 0}\\dfrac{5x-7 -(5(x+h)-7)}{h}$",
+        "images": [],
+        "explanation": "The numerator is $f(x+h) - f(x)$, not $f(x) - f(x+h).$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "12338227-cbe5-4d64-8519-5edcf199fd45",
+    "uuid": "12338227-cbe5-4d64-8519-5edcf199fd45",
+    "title": "Learning-by-doing 4.3",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Find derivative functions from limits",
+    "learningStep": "4.3",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Factor and cancel h before evaluating the derivative limit.",
+    "question": "Simplifying the numerator in the limit results in $\\displaystyle \\lim_{h \\to 0} \\dfrac{2xh + h^2 }{h}$. What is the next step to evaluate the limit as $h$ approaches $0$?",
+    "questionImages": [],
+    "sequenceNumber": 15,
+    "correctIndex": 0,
+    "options": [
+      {
+        "label": "Factor out $h$ from the terms in the numerator.",
+        "images": [],
+        "explanation": "Factoring $h$ out of all terms in the numerator simplifies the expression and prepares it for proper cancelation with $h$ in the denominator.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "Multiply each term by $h$ to simplify the expression further.",
+        "images": [],
+        "explanation": "Multiplying each term by $h$ isn’t necessary here. Notice that every term in the numerator already includes $h$. Determine how the numerator can be rewritten to allow for easier simplification of the numerator.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "Substitute $h=0$ in all terms to simplify.",
+        "images": [],
+        "explanation": "Substituting $h=0$ causes division by $0$, which is undefined. Think about simplifying the numerator first to eliminate $h$ in the denominator.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      },
+      {
+        "label": "Cancel $h$ in the first term of the numerator with $h$ in the denominator.",
+        "images": [],
+        "explanation": "The $h$ in the first term cannot be canceled without factoring it out from the entire numerator. Always factor the numerator completely before simplifying.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Find derivative functions from limits feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "05dea7d4-81bb-4936-8f39-a17fb8723d63",
+    "uuid": "05dea7d4-81bb-4936-8f39-a17fb8723d63",
+    "title": "Learning-by-doing 4.4",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Find derivative functions from limits",
+    "learningStep": "4.4",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Complete a quadratic derivative-function derivation.",
+    "question": "The derivative $f^ \\prime(x)$ is the slope of the tangent line at any $x$. Find the derivative using the limit form.\n\n\n\n$\\begin{align*}\nf^ \\prime(x) &= \\displaystyle \\lim_{h \\to 0} \\dfrac{(2(x+h)^2 + 8(x+h) + 9) - (2x^2 + 8x + 9)}{h} \\\\\n&= \\lim_{h \\to 0} \\dfrac{h(\\boxed{\\phantom{XXXXXXXXXX}})}{h}\n\\end{align*}$\nTo find the derivative, first distribute the $-$ in front of $(2x^2 + 8x + 9)$. Then expand the terms in the numerator, collect and cancel like terms, and factor out the $h$.\n\nComplete the expression, then explain why the common h factor must be canceled before h approaches 0.",
+    "questionImages": [],
+    "sequenceNumber": 16,
+    "type": "free-response",
+    "longResponse": true,
+    "answer": {
+      "value": "4x + 2h + 8",
+      "accepted": [
+        "4x + 2h + 8",
+        "4x+2h+8"
+      ]
+    },
+    "freeResponseOption": {
+      "label": "4x + 2h + 8",
+      "explanation": "$\\begin{align*}\nf'(x) &= \\lim_{h \\to 0} \\dfrac{(2(x+h)^2 + 8(x+h) + 9) - (2x^2 + 8x + 9)}{h} \\\\\n&= \\lim_{h \\to 0} \\dfrac{(2(x+h)^2 + 8(x+h) + 9) - 2x^2 - 8x - 9}{h} && \\text{Distribute } \\\\\n&= \\lim_{h \\to 0} \\dfrac{2x^2 + 4xh + 2h^2 + 8x + 8h + 9 - 2x^2 - 8x - 9}{h} && \\text{Expand}\\\\\n&= \\lim_{h \\to 0} \\dfrac{(2x^2 - 2x^2) + 4xh + 2h^2 + (8x - 8x) + 8h + (9 - 9)}{h} && \\text{Collect like terms}\\\\\n&= \\lim_{h \\to 0} \\dfrac{4xh + 2h^2 + 8h}{h} && \\text{Cancel}\\\\\n&= \\lim_{h \\to 0} \\dfrac{h(4x + 2h + 8)}{h} && \\text{Factor out } h \\\\\n\\end{align*}$",
+      "visualExplanation": {
+        "kind": "video-feedback",
+        "title": "Find derivative functions from limits feedback"
+      }
+    }
+  },
+  {
+    "id": "f7e1d7c0-38ff-42da-aa9f-b25c46b3969c",
+    "uuid": "f7e1d7c0-38ff-42da-aa9f-b25c46b3969c",
+    "title": "Learning-by-doing 5.1",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Interpret the graph of f'",
+    "learningStep": "5.1",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Connect zeros of f' with horizontal tangents of f.",
+    "question": "The graph of $f(x)$ has horizontal tangent lines at $x=-1$ and $x=3$. How many $x$-intercepts will the graph of $f'(x)$ have?",
+    "questionImages": [],
+    "sequenceNumber": 17,
+    "sourceItemType": "ShortAnswer",
+    "deliveryAdaptation": "Source-bank ShortAnswer adapted to multiple choice; source UUID, KSA, stem construct, and correct answer retained.",
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "$0$",
+        "explanation": "A horizontal tangent has slope $0$, so each horizontal tangent produces an $x$-intercept of $f'(x)$.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "$1$",
+        "explanation": "There are two distinct horizontal tangents, at $x=-1$ and $x=3$, so both give zeros of $f'(x)$.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "$2$",
+        "explanation": "Correct. At $x=-1$ and $x=3$, the tangent slope is $0$, so $f'(-1)=0$ and $f'(3)=0$. Thus $f'$ has two $x$-intercepts.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "$3$",
+        "explanation": "Count the locations where the tangent to $f$ is horizontal, not all visible turns or axis crossings. Only $x=-1$ and $x=3$ qualify.",
+        "images": [],
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "a06a28e4-7fe4-4927-89ab-952233d7fc01",
+    "uuid": "a06a28e4-7fe4-4927-89ab-952233d7fc01",
+    "title": "Learning-by-doing 5.2",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Interpret the graph of f'",
+    "learningStep": "5.2",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Use extrema and monotonicity to identify the graph of f'.",
+    "question": "Given the graph of a function, which of the following best represents the graph of the function’s derivative?",
+    "questionImages": [
+      {
+        "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q3_stem.png",
+        "alt": "Function f(x) on an x-y plane, with local minima at x = 0 and x = 2, and a local maximum at x = 1."
+      }
+    ],
+    "sequenceNumber": 18,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q3_a.png",
+            "alt": "Derivative f'(x) on an x-y plane; critical points near x = 0 and x = 1; intervals of increase and decrease shown."
+          }
+        ],
+        "explanation": "This derivative graph has positive values on the interval $(1, 2),$ which implies the function is increasing on the interval. But the function is decreasing on interval $(1, 2).$ Similarly, the derivative should be zero at $x$-values where the function levels off, has a local maximum, or has a local minimum.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q3_b.png",
+            "alt": "Derivative f'(x) on an x-y plane, showing critical points near x = 0.5 and x = 2, with intervals of increase and decrease."
+          }
+        ],
+        "explanation": "This derivative graph has the zeros of the derivative function at the correct $x$-values. However, this derivative graph has negative values on the intervals $(0,1)$ and $(2, 3)$, which implies the function is decreasing on the intervals. But the function is increasing on the intervals $(0,1)$ and $(2,3)$.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q3_c.png",
+            "alt": "Derivative f'(x) on an x-y plane, showing critical points near x = 0.5 and x = 2, with intervals of increase and decrease."
+          }
+        ],
+        "explanation": "This derivative graph represents the derivative of the given function by visualizing the rate of change of the given function. Note that the derivative function’s value is zero everywhere the function has a horizontal tangent line (at $x=0, 1,$ and $2$). The derivative is also negative on every interval where the function is decreasing. Finally, the derivative is positive on every interval where the function is increasing.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "fab1ef72-060a-4754-94d6-381748f069ef",
+    "uuid": "fab1ef72-060a-4754-94d6-381748f069ef",
+    "title": "Learning-by-doing 5.3",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Interpret the graph of f'",
+    "learningStep": "5.3",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Recognize that vertical translation does not change a derivative.",
+    "question": "The function $f(x)$ was above the $x$-axis in the previous question set. Suppose the function $f(x)$ now lies below the $x$-axis like in the figure.\nGraph of $f(x)$ that lies below the $x$-axis:\n\n\n\n\nGraph of $f(x)$ that lies above the $x$-axis (from the previous question set):\n\nIf the function $f(x)$ is moved below the $x$-axis, then the graph of the derivative function $f^\\prime(x)$will $\\underline{\\phantom{XXXXXX}}$$.$",
+    "questionImages": [
+      {
+        "src": "https://d66ukmsdxccfj.cloudfront.net/qs-2.1.4.3-q1-v2.png",
+        "alt": "Function f(x) with tangent lines showing slopes f'(1), f'(2), and f'(7) at x = 1, 2, and 7."
+      },
+      {
+        "src": "https://d66ukmsdxccfj.cloudfront.net/qs-2.1.4.2-q1.png",
+        "alt": "Function f(x) with tangent lines showing slopes f'(1), f'(2), and f'(7) at x = 1, 2, and 7."
+      }
+    ],
+    "sequenceNumber": 19,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "move below the $x$-axis",
+        "images": [],
+        "explanation": "The graph of the derivative function lies below the $x$-axis, or has negative values, when the function $f(x)$ is decreasing. However, the function $f(x)$ is still always increasing, not decreasing.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "stay above the $x$-axis, but flip upside down",
+        "images": [],
+        "explanation": "The graph of the derivative function would flip upside down if the slope of the tangent line became steeper moving from left to right. However, the slope of the tangent line still becomes less steep from left to right.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "not change",
+        "images": [],
+        "explanation": "The graph of the derivative function depends on the slope of the tangent line to $f(x),$ not the $f(x)$ values themselves. So the derivative function does not change when the graph of the function keeps the same shape but moves below the $x-$axis. The graph of the derivative is still:",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "b214de68-d4a8-4705-a591-11f1254640c4",
+    "uuid": "b214de68-d4a8-4705-a591-11f1254640c4",
+    "title": "Learning-by-doing 5.4",
+    "sourceChapter": "Chapter 3.2",
+    "section": "Interpret the graph of f'",
+    "learningStep": "5.4",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Infer a possible graph of f from the graph of f'.",
+    "question": "The graph of the derivative function $f^\\prime(x)$ is given.\n\n\n\nWhich of the following could be the graph of the original function $f(x)?$",
+    "questionImages": [
+      {
+        "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q4_stem.png",
+        "alt": "Derivative f'(x) as a straight line with positive slope on an x-y coordinate plane; no critical points or asymptotes."
+      }
+    ],
+    "sequenceNumber": 20,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q4_a.png",
+            "alt": "Function y = -x^2 + 6x - 5 on Cartesian plane; vertex at (3,4), increasing on (-\\infty, 3), decreasing on (3, \\infty)."
+          }
+        ],
+        "explanation": "The graph of $f^\\prime(x)$ is negative (below the $x$-axis) until $x = 3,$ so the graph of the function $f(x)$ should be decreasing, not increasing, until $x =3.$ Also, $f^\\prime(x)$ is positive (above the $x$-axis) after $x = 3,$ so the graph of the function $f(x)$ should be increasing, not decreasing, after $x =3.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q4_b.png",
+            "alt": "Function y = (x-3)^2 + 1 on Cartesian plane; vertex at (3,1), minimum point, concave up everywhere."
+          }
+        ],
+        "explanation": "The graph of $f^\\prime(x)$ is negative (below the $x$-axis) until $x = 3,$ which matches with the function decreasing until $x =3.$ Also, $f^\\prime(x)$ is positive (above the $x$-axis) after $x = 3,$ which matches with the function increasing after $x =3.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      },
+      {
+        "label": "",
+        "images": [
+          {
+            "src": "https://d66ukmsdxccfj.cloudfront.net/030304_fu_p2_q4_c.png",
+            "alt": "Function y = -2x + 5 on an x-y coordinate plane; straight line, slope -2, y-intercept at 5."
+          }
+        ],
+        "explanation": "The function in the graph is linear and has a constant slope. So the graph of the derivative $f^\\prime(x)$ is a constant function, not the quadratic function that we are given.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Interpret the graph of f' feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "eaf20c61-448d-4f31-8221-53c5b0b1582f",
+    "uuid": "eaf20c61-448d-4f31-8221-53c5b0b1582f",
+    "title": "Learning-by-doing 6.1",
+    "sourceChapter": "Chapter 3.2 review",
+    "section": "Supplementary practice",
+    "learningStep": "6.1",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Transfer f(x+h) substitution to a new polynomial.",
+    "question": "Given the function $f(x)=x^2 – 3x + 1$, calculate and simplify $f(x+h)$.\n\nShow the substitution of x+h for every occurrence of x, then simplify.",
+    "questionImages": [],
+    "sequenceNumber": 21,
+    "type": "free-response",
+    "longResponse": true,
+    "answer": {
+      "value": "x^2 + 2xh + h^2 - 3x - 3h + 1",
+      "accepted": [
+        "x^2 + 2xh + h^2 - 3x - 3h + 1",
+        "x^2+2xh+h^2-3x-3h+1"
+      ]
+    },
+    "freeResponseOption": {
+      "label": "x^2 + 2xh + h^2 - 3x - 3h + 1",
+      "explanation": "$\\begin{align*}f(x + h) &= (x + h)^2 - 3(x + h) + 1 && \\text{Substitute }x + h \\text{ into }f(x) \\\\ &= (x^2 + 2xh + h^2) - 3(x + h) + 1 && \\text{Expand }(x + h)^2 \\text{ as } x^2 + 2xh + h^2 \\\\ &= x^2 + 2xh + h^2 - 3x - 3h + 1 && \\text{Distribute } -3 \\text{ over } (x + h)\\end{align*}$\nThus, $f(x + h) = x^2 + 2xh + h^2 - 3x - 3h + 1.$",
+      "visualExplanation": {
+        "kind": "video-feedback",
+        "title": "Supplementary practice feedback"
+      }
+    }
+  },
+  {
+    "id": "f998654a-3f54-49e1-88eb-1f3832ef28a1",
+    "uuid": "f998654a-3f54-49e1-88eb-1f3832ef28a1",
+    "title": "Learning-by-doing 6.2",
+    "sourceChapter": "Chapter 3.2 review",
+    "section": "Supplementary practice",
+    "learningStep": "6.2",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Identify factoring h as the next valid limit step.",
+    "question": "After simplifying the numerator in the limit $\\displaystyle \\lim_{h \\to 0} \\dfrac{2xh + h^2 - 3h}{h},$ what is the next step to evaluate the limit as $h$ approaches $0$?",
+    "questionImages": [],
+    "sequenceNumber": 22,
+    "correctIndex": 0,
+    "options": [
+      {
+        "label": "Factor $h$ from each term.",
+        "images": [],
+        "explanation": "Factoring $h$ out of all terms simplifies the expression and prepares it for proper cancelation with $h$ in the denominator.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "Multiply each term by $h$.",
+        "images": [],
+        "explanation": "Multiplying each term by $h$ isn’t necessary here. Notice that every term in the numerator already includes $h$. How can the numerator be rewritten to allow for easier simplification of the denominator?",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "Substitute $h=0$.",
+        "images": [],
+        "explanation": "Substituting $h=0$ causes division by $0$, which is undefined. Think about simplifying the numerator first to eliminate $h$ in the denominator.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "2c5cde43-7b93-4840-8352-92c6a7d294b9",
+    "uuid": "2c5cde43-7b93-4840-8352-92c6a7d294b9",
+    "title": "Learning-by-doing 6.3",
+    "sourceChapter": "Chapter 3.2 review",
+    "section": "Supplementary practice",
+    "learningStep": "6.3",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.1",
+    "ksaDescription": "Find the derivative function of a given function using the limit definition.",
+    "skill": "Interpret a derivative value as instantaneous velocity.",
+    "question": "Suppose that $f(x) = x^2$ gives the height of an object, measured in meters, where $x$ is the time in seconds. At time $x = 3$ seconds, the object’s height is $f(3) = 3^2 = 9$ meters and the object’s velocity is$\\underline{\\phantom{XXXXXX}}$ m/s.",
+    "questionImages": [],
+    "sequenceNumber": 23,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "$3$",
+        "images": [],
+        "explanation": "$3$ is the time in seconds, not the velocity.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "$6$",
+        "images": [],
+        "explanation": "$f^\\prime(3) = 2(3) = 6$. So at $x = 3$ seconds, the object’s velocity is $6$ m/s. Finding an average over a period of time isn’t necessary to determine the velocity. The derivative gives the velocity at an instant of time.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "$9$",
+        "images": [],
+        "explanation": "$9$ is the object’s height in meters, not the velocity.",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "f20c54c5-17aa-4548-aea1-66f5242a127f",
+    "uuid": "f20c54c5-17aa-4548-aea1-66f5242a127f",
+    "title": "Learning-by-doing 6.4",
+    "sourceChapter": "Chapter 3.2 review",
+    "section": "Supplementary practice",
+    "learningStep": "6.4",
+    "difficulty": "easy",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Connect leveling out with a zero tangent slope.",
+    "question": "The function $f(x)$ has leveled out and is not increasing or decreasing at $x=7$. So the slope of the tangent line to $f(x)$ at $x=7$ is $\\underline{\\phantom{XXXXXX}}.$",
+    "questionImages": [],
+    "sequenceNumber": 24,
+    "correctIndex": 1,
+    "options": [
+      {
+        "label": "positive",
+        "images": [],
+        "explanation": "If $f(x)$ is increasing, then the slope of the tangent line is positive. However, $f(x)$ is constant, not increasing at $x=7.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "$0$",
+        "images": [],
+        "explanation": "The tangent line to $f(x)$ is horizontal at $x=7,$ so the slope of the tangent line is $0.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "negative",
+        "images": [],
+        "explanation": "If $f(x)$ is decreasing, then the slope of the tangent line is negative. However, $f(x)$ is constant, not decreasing at $x=7.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ce032b8b-cbed-4df4-b20f-1dd942f05f96",
+    "uuid": "ce032b8b-cbed-4df4-b20f-1dd942f05f96",
+    "title": "Learning-by-doing 6.5",
+    "sourceChapter": "Chapter 3.2 review",
+    "section": "Supplementary practice",
+    "learningStep": "6.5",
+    "difficulty": "medium",
+    "topic": "Derivatives",
+    "primaryKSA": "KSA3.3.2",
+    "ksaDescription": "Identify the graph of a derivative function.",
+    "skill": "Compare positive derivative values using relative rates.",
+    "question": "The function $f(x)$ is increasing at $x=2$ but at a lower rate than at $x=1.$ So the derivative at $x=2$ is positive but $\\underline{\\phantom{XXXXXX}}$ the derivative at $x=1.$",
+    "questionImages": [],
+    "sequenceNumber": 25,
+    "correctIndex": 2,
+    "options": [
+      {
+        "label": "greater than",
+        "images": [],
+        "explanation": "If the slope of the tangent line to $f(x)$ at $x=2$ is greater than the slope of the tangent line at $x=1,$ then the derivative at $x=2$ would be greater than the derivative at $x=1.$ However, the tangent line at $x=2$ is less steep than the tangent line at $x=1.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "equal to",
+        "images": [],
+        "explanation": "If the slope of the tangent line to $f(x)$ at $x=2$ is the same as the slope of the tangent line at $x=1,$ then the derivative at $x=2$ would be exactly the same as as the derivative at $x=1.$ However, the tangent line at $x=2$ is less steep than the tangent line at $x=1.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      },
+      {
+        "label": "less than",
+        "images": [],
+        "explanation": "The slope of the tangent line to $f(x)$ at $x=2$ is less than the slope of the tangent line at $x=1,$ so the derivative at $x=2$ is less than the derivative at $x=1.$",
+        "visualExplanation": {
+          "kind": "video-feedback",
+          "title": "Supplementary practice feedback"
+        }
+      }
+    ]
+  }
+]

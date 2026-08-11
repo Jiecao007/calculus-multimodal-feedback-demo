@@ -17,6 +17,19 @@ const DIFFICULTY_BADGE = {
   hard: { label: 'Hard', className: 'pill pill-hard' },
 };
 
+function SourceImages({ images, compact = false }) {
+  if (!images?.length) return null;
+  return (
+    <div className={`source-figures${compact ? ' source-figures--compact' : ''}`}>
+      {images.map((image, index) => (
+        <figure className="source-figure" key={`${image.src}-${index}`}>
+          <img src={image.src} alt={image.alt || 'Question figure'} loading="lazy" />
+        </figure>
+      ))}
+    </div>
+  );
+}
+
 export default function QuestionPanel({
   question,
   questionIndex,
@@ -35,6 +48,7 @@ export default function QuestionPanel({
   potentialScore,
   hintsUsed,
   completed,
+  feedbackVersion,
 }) {
   if (!question) return null;
 
@@ -50,6 +64,8 @@ export default function QuestionPanel({
           <span className="pill pill-course">Calculus 1</span>
           <span className="pill pill-question">{question.title || `Q${questionIndex + 1}`}</span>
           <span className="pill pill-topic"><Tag size={12} />{question.topic}</span>
+          {question.primaryKSA && <span className="pill pill-ksa">{question.primaryKSA}</span>}
+          {question.section && <span className="pill pill-section">{question.section}</span>}
           <span className={diff.className}>{diff.label}</span>
           {completed && <span className="pill pill-done"><CheckCircle2 size={12} />Done</span>}
         </div>
@@ -75,6 +91,7 @@ export default function QuestionPanel({
         >
           <div className="qp__question">
             <MathText text={question.question} />
+            <SourceImages images={question.questionImages} />
           </div>
 
           {!isFreeResponse && (
@@ -102,7 +119,10 @@ export default function QuestionPanel({
                       className={`opt opt--${state}`}
                     >
                       <span className="opt__letter">{String.fromCharCode(65 + idx)}</span>
-                      <span className="opt__text"><MathText text={opt.label} /></span>
+                      <div className="opt__text">
+                        <MathText text={opt.label} />
+                        <SourceImages images={opt.images} compact />
+                      </div>
                       {state === 'selected-review' && <CheckCircle2 size={18} className="opt__icon" />}
                       {state === 'wrong' && <XCircle size={18} className="opt__icon" />}
                     </button>
@@ -113,7 +133,7 @@ export default function QuestionPanel({
                         animate={{ opacity: 1, y: 0 }}
                         className="opt__visual"
                       >
-                        <VideoFeedbackPlayer question={question} selectedIndex={idx} selectedOption={opt} />
+                        <VideoFeedbackPlayer question={question} selectedIndex={idx} selectedOption={opt} feedbackVersion={feedbackVersion} />
                       </motion.div>
                     )}
                   </li>
@@ -155,7 +175,7 @@ export default function QuestionPanel({
                   animate={{ opacity: 1, y: 0 }}
                   className="opt__visual free-response__visual"
                 >
-                  <VideoFeedbackPlayer question={question} selectedIndex={0} selectedOption={feedbackOption} studentResponse={textAnswer} />
+                  <VideoFeedbackPlayer question={question} selectedIndex={0} selectedOption={feedbackOption} studentResponse={textAnswer} feedbackVersion={feedbackVersion} />
                 </motion.div>
               )}
             </div>

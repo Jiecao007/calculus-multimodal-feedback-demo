@@ -1,8 +1,8 @@
-export async function fetchVideoFeedback({ problem, selectedIndex, studentResponse }) {
+export async function fetchVideoFeedback({ problem, selectedIndex, studentResponse, feedbackVersion }) {
   const response = await fetch('/api/video-feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ problem, selectedIndex, studentResponse }),
+    body: JSON.stringify({ problem, selectedIndex, studentResponse, feedbackVersion }),
   });
 
   if (!response.ok) {

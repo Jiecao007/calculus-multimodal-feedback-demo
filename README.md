@@ -54,20 +54,58 @@ Add the OpenAI key required by the original generator:
 ```text
 OPENAI_API_KEY=your-openai-api-key
 OPENAI_MODEL=gpt-4o-mini
+FEEDBACK_LLM_PROVIDER=openai
 FEEDBACK_LLM_MODEL=gpt-5.5
 FEEDBACK_TTS_PROVIDER=openai
-RETRY_FEEDBACK_MODEL=gpt-4.1-mini
+RETRY_FEEDBACK_PROVIDER=openai
+RETRY_FEEDBACK_MODEL=gpt-5.5
 RETRY_FEEDBACK_TIMEOUT_MS=20000
 CORRECT_FEEDBACK_MODEL=gpt-5.5
-OPEN_RESPONSE_CLASSIFIER_MODEL=gpt-4.1-mini
+OPEN_RESPONSE_CLASSIFIER_MODEL=gpt-5.5
 OPEN_RESPONSE_CLASSIFIER_TIMEOUT_MS=20000
 ```
+
+To use the Claude five-section feedback flow for incorrect responses, set:
+
+```text
+CLAUDE_API_KEY=your-anthropic-api-key
+FEEDBACK_LLM_PROVIDER=anthropic
+FEEDBACK_LLM_MODEL=claude-opus-5
+RETRY_FEEDBACK_PROVIDER=anthropic
+RETRY_FEEDBACK_MODEL=claude-opus-5
+```
+
+`FEEDBACK_LLM_PROVIDER` may be omitted when the model name starts with `claude-`.
+Each Section 2/4 submission calls `RETRY_FEEDBACK_MODEL` in real time; no canned verdict is shown
+when that model call is unavailable.
+Correct-response reinforcement continues to use `CORRECT_FEEDBACK_MODEL` through OpenAI.
 
 Run both frontend and backend:
 
 ```bash
 npm run dev:all
 ```
+
+On entry, the app asks which OpenAI learning path to use:
+
+- Version 1: Detect → Learn → Correct → Reveal.
+- Version 2: Detect → Correct; a correct first retry ends the feedback, while an incorrect retry
+  continues to Learn → Re-correct → Reveal.
+
+New results are saved as both `.json` and directly openable `.html` files under
+`feedback_review_cache/<version>/`. The first valid worked-example core for each question is stored
+under that version's `worked-examples/` folder and reused across wrong options. Its setup and
+solution steps stay fixed, while narration and spotlight emphasis remain response-specific.
+
+To regenerate all four feedback variants for the first multiple-choice question without reading
+either the runtime or seed cache, start the app with a question-scoped cache bypass:
+
+```bash
+FEEDBACK_BYPASS_CACHE_QUESTION_IDS=limit-definition-derivative-q1-representation npm run dev:all
+```
+
+Newly generated feedback is still written to the runtime cache. Restart without the variable to
+use those new cache entries normally. Multiple question IDs can be separated with commas.
 
 Open:
 
@@ -80,11 +118,15 @@ http://127.0.0.1:5173/
 The active demo question set is defined in:
 
 ```text
-src/data/demoQuestionSet.js
+src/data/learningByDoingQuestions.json
 ```
 
-It currently contains four Learnvia-style calculus questions about derivative
-limits and indeterminate forms.
+It contains the selected 25-item derivative learning-by-doing sequence: five
+KSA3.2 foundation items, thirteen KSA3.3.1 items, and seven KSA3.3.2 items.
+The source-bank answers and explanations are retained as canonical generation
+context. Student-facing feedback is generated after submission by the configured
+OpenAI models through `/api/video-feedback`; the source explanation is not used
+as a prewritten replacement for generated feedback.
 
 ## Important Files
 

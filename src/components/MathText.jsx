@@ -31,6 +31,11 @@ const STICKY_RUN_RE = new RegExp(`(?:${TOKEN})(?:\\s*(?:${TOKEN}))*`, 'y');
 // We only treat a run as math if it actually contains a LaTeX command or sub/sup script.
 // Otherwise tokens like "to" or "we" or "x = 5" would get sucked into KaTeX.
 const HAS_LATEX_INDICATOR = /\\[a-zA-Z]|[\^_]/;
+const DISPLAY_ENVIRONMENT = /\\begin\{(?:align\*?|aligned|gather\*?|equation\*?|multline\*?)\}/;
+
+function isDisplayMath(latex) {
+  return DISPLAY_ENVIRONMENT.test(latex);
+}
 
 function tryMathRunAt(text, pos) {
   STICKY_RUN_RE.lastIndex = pos;
@@ -53,7 +58,41 @@ function tokenize(text) {
       i += 2;
       continue;
     }
-    // 1) LaTeX line break "\\"
+    // 1) A bare display-math environment from imported courseware.
+    const environmentStart = text.slice(i).match(
+      /^\\begin\{(align\*?|aligned|gather\*?|equation\*?|multline\*?)\}/,
+    );
+    if (environmentStart) {
+      const endMarker = `\\end{${environmentStart[1]}}`;
+      const end = text.indexOf(endMarker, i + environmentStart[0].length);
+      if (end !== -1) {
+        segs.push({
+          kind: 'math',
+          body: text.slice(i, end + endMarker.length),
+          display: true,
+        });
+        i = end + endMarker.length;
+        continue;
+      }
+    }
+    // 2) Explicit display delimiters: $$...$$ or \[...\].
+    if (text.startsWith('$$', i)) {
+      const end = text.indexOf('$$', i + 2);
+      if (end > i) {
+        segs.push({ kind: 'math', body: text.slice(i + 2, end), display: true });
+        i = end + 2;
+        continue;
+      }
+    }
+    if (text.startsWith('\\[', i)) {
+      const end = text.indexOf('\\]', i + 2);
+      if (end > i) {
+        segs.push({ kind: 'math', body: text.slice(i + 2, end), display: true });
+        i = end + 2;
+        continue;
+      }
+    }
+    // 3) LaTeX line break "\\"
     if (text[i] === '\\' && text[i + 1] === '\\') {
       segs.push({ kind: 'br' });
       i += 2;
@@ -61,23 +100,24 @@ function tokenize(text) {
       while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i++;
       continue;
     }
-    // 2) Explicit $...$
+    // 4) Explicit $...$
     if (text[i] === '$') {
       const end = text.indexOf('$', i + 1);
       if (end > i) {
-        segs.push({ kind: 'math', body: text.slice(i + 1, end) });
+        const body = text.slice(i + 1, end);
+        segs.push({ kind: 'math', body, display: isDisplayMath(body) });
         i = end + 1;
         continue;
       }
     }
-    // 3) Implicit math run starting here?
+    // 5) Implicit math run starting here?
     const run = tryMathRunAt(text, i);
     if (run) {
       segs.push({ kind: 'math', body: run });
       i += run.length;
       continue;
     }
-    // 4) Otherwise consume plain text until we hit something interesting.
+    // 6) Otherwise consume plain text until we hit something interesting.
     let j = i + 1;
     while (j < text.length) {
       if (text[j] === '$') break;
@@ -91,14 +131,20 @@ function tokenize(text) {
   return segs;
 }
 
-function renderMath(latex, key) {
+function renderMath(latex, key, displayMode = false) {
   try {
     const html = katex.renderToString(latex, {
       throwOnError: false,
-      displayMode: false,
+      displayMode,
       strict: 'ignore',
     });
-    return <span key={key} className="math-inline" dangerouslySetInnerHTML={{ __html: html }} />;
+    return (
+      <span
+        key={key}
+        className={displayMode ? 'math-display' : 'math-inline'}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
   } catch {
     return <code key={key}>{latex}</code>;
   }
@@ -108,7 +154,7 @@ export default function MathText({ text, className }) {
   const nodes = useMemo(() => {
     if (!text) return [];
     return tokenize(text).map((seg, idx) => {
-      if (seg.kind === 'math') return renderMath(seg.body, `m${idx}`);
+      if (seg.kind === 'math') return renderMath(seg.body, `m${idx}`, seg.display);
       if (seg.kind === 'br') return <br key={`br${idx}`} />;
       return <span key={`t${idx}`}>{seg.body}</span>;
     });
