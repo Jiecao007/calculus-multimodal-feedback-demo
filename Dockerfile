@@ -13,6 +13,11 @@ COPY feedback_generator/requirements.txt ./feedback_generator/requirements.txt
 RUN python3 -m venv /opt/feedback-venv \
   && /opt/feedback-venv/bin/pip install --no-cache-dir -r feedback_generator/requirements.txt
 
+# Bump this marker when Render must rebuild the application-copy layer instead of
+# reusing an older image whose dependency layers are still valid.
+ARG APP_RELEASE=version2-retry-22
+RUN echo "Building ${APP_RELEASE}"
+
 COPY . .
 RUN npm run build \
   && npm prune --omit=dev
