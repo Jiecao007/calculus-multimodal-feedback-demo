@@ -31,12 +31,51 @@ const ROUTE_PACK_DESIGN_VERSION = 3;
 const ADAPTIVE_FEEDBACK_DESIGN_VERSION = 5;
 const CLAUDE_FEEDBACK_DESIGN_VERSION = 16;
 const OPENAI_FIVE_SECTION_DESIGN_VERSION = 22;
+// The multi-agent comparison pipeline (Stage 1 diagnosis + Stage 2 four-agent fan-out) caches
+// each provider/pattern combination separately, so it needs its own design version.
+const MULTI_AGENT_DESIGN_VERSION = 30;
 const DEFAULT_FEEDBACK_VERSION = 'openai-four-section';
 const FEEDBACK_VERSIONS = new Set([
   'openai-four-section',
   'openai-five-section',
   'claude-five-section',
+  'multi-agent',
 ]);
+
+// Default models for the multi-agent pipeline, resolved per stage provider. Kept independent
+// of the single-path FEEDBACK_LLM_MODEL so the comparison grid stays stable and explicit.
+const MULTIAGENT_OPENAI_MODEL = process.env.MULTIAGENT_OPENAI_MODEL || 'gpt-5.5';
+const MULTIAGENT_ANTHROPIC_MODEL = process.env.MULTIAGENT_ANTHROPIC_MODEL || 'claude-opus-5';
+
+function multiAgentModelFor(provider) {
+  return provider === 'anthropic' ? MULTIAGENT_ANTHROPIC_MODEL : MULTIAGENT_OPENAI_MODEL;
+}
+
+// Normalize an incoming variant descriptor into a stable, canonical shape. Accepts friendly
+// aliases ('claude'/'chatgpt'/'gpt') and clamps Best-of-N. Used for both spawning and caching,
+// so any field that changes output MUST appear here (and therefore in the cache key).
+export function normalizeMultiAgentVariant(variant = {}) {
+  const provider = (value) => {
+    const normalized = String(value || '').trim().toLowerCase();
+    return (normalized === 'anthropic' || normalized === 'claude') ? 'anthropic' : 'openai';
+  };
+  const stage1Provider = provider(variant.stage1Provider);
+  const stage2Provider = provider(variant.stage2Provider);
+  const pattern = String(variant.pattern || '').trim().toLowerCase() === 'best-of-n'
+    ? 'best-of-n'
+    : 'single';
+  const stage1N = pattern === 'best-of-n'
+    ? Math.min(5, Math.max(2, Number.parseInt(variant.stage1N, 10) || 3))
+    : 1;
+  return {
+    stage1Provider,
+    stage2Provider,
+    pattern,
+    stage1N,
+    stage1Model: multiAgentModelFor(stage1Provider),
+    stage2Model: multiAgentModelFor(stage2Provider),
+  };
+}
 
 export function normalizeFeedbackVersion(value) {
   if (FEEDBACK_VERSIONS.has(value)) return value;
@@ -74,6 +113,10 @@ function configuredIncorrectFeedbackRuntime() {
 }
 
 function feedbackRuntime(feedbackMode, feedbackVersion = DEFAULT_FEEDBACK_VERSION) {
+  if (feedbackVersion === 'multi-agent') {
+    // Provider/model are decided per stage inside generateBaseFeedback from the variant.
+    return { provider: 'multi-agent', model: null, designVersion: MULTI_AGENT_DESIGN_VERSION };
+  }
   if (feedbackMode === 'correct') {
     return {
       provider: 'openai',
@@ -312,6 +355,29 @@ function claudeFeedbackCacheKey(problem, selectedIndex, studentResponse, cacheRo
     .digest('hex');
 }
 
+export function multiAgentFeedbackCacheKey(problem, selectedIndex, studentResponse, variant) {
+  const questionId = String(problem?.id || problem?.uuid || '');
+  if (!questionId) throw new Error('Feedback caching requires a problem id.');
+  const studentAnswer = normalizedStudentAnswer(problem, selectedIndex, studentResponse);
+  const contentRevision = String(problem?.feedbackRevision || '').trim();
+  const v = normalizeMultiAgentVariant(variant);
+  return createHash('sha256')
+    .update(JSON.stringify({
+      cacheRole: 'multi-agent-feedback',
+      designVersion: MULTI_AGENT_DESIGN_VERSION,
+      stage1Provider: v.stage1Provider,
+      stage1Model: v.stage1Model,
+      stage2Provider: v.stage2Provider,
+      stage2Model: v.stage2Model,
+      pattern: v.pattern,
+      stage1N: v.stage1N,
+      questionId,
+      studentAnswer,
+      ...(contentRevision ? { contentRevision } : {}),
+    }))
+    .digest('hex');
+}
+
 export function adaptiveFeedbackCacheKey(problem, selectedIndex, studentResponse, requestedVersion) {
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
   if (feedbackVersion === 'claude-five-section') {
@@ -348,8 +414,11 @@ export function adaptiveFeedbackCacheKey(problem, selectedIndex, studentResponse
     .digest('hex');
 }
 
-function finalFeedbackCacheKey(problem, selectedIndex, studentResponse, isAdaptiveOpenResponse, requestedVersion) {
+function finalFeedbackCacheKey(problem, selectedIndex, studentResponse, isAdaptiveOpenResponse, requestedVersion, variant) {
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
+  if (feedbackVersion === 'multi-agent') {
+    return multiAgentFeedbackCacheKey(problem, selectedIndex, studentResponse, variant);
+  }
   if (feedbackVersion === 'claude-five-section') {
     return claudeFeedbackCacheKey(
       problem,
@@ -379,6 +448,9 @@ function finalFeedbackCacheKey(problem, selectedIndex, studentResponse, isAdapti
 
 function acceptedFinalDesignVersions(problem, selectedIndex, studentResponse, requestedVersion) {
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
+  if (feedbackVersion === 'multi-agent') {
+    return [MULTI_AGENT_DESIGN_VERSION];
+  }
   if (feedbackVersion === 'openai-five-section') {
     if (problem?.type === 'free-response') {
       // The route classifier may recognize a correct response more accurately than the
@@ -535,10 +607,13 @@ async function generateBaseFeedback({
   feedbackMode,
   feedbackVersion = DEFAULT_FEEDBACK_VERSION,
   cacheDirectory = cacheDirectoryFor(feedbackVersion),
+  variant = null,
 }) {
   const runtime = feedbackRuntime(feedbackMode, feedbackVersion);
   const configuredModel = runtime.model;
   const llmProvider = runtime.provider;
+  const isMultiAgent = feedbackVersion === 'multi-agent';
+  const maVariant = isMultiAgent ? normalizeMultiAgentVariant(variant) : null;
   const reusableVersionOne = feedbackVersion === 'openai-five-section'
     ? await readCachedFeedback(
       legacyFeedbackCacheKey(problem, selectedIndex, studentResponse),
@@ -562,10 +637,19 @@ async function generateBaseFeedback({
       cacheRole: 'openai-five-section-correct-version-one-reuse',
     };
   }
-  if (llmProvider === 'anthropic' && !(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY)) {
+  const hasProviderKey = (provider) => (provider === 'anthropic'
+    ? Boolean(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY)
+    : Boolean(process.env.OPENAI_API_KEY));
+  if (isMultiAgent) {
+    if (!hasProviderKey(maVariant.stage1Provider) || !hasProviderKey(maVariant.stage2Provider)) {
+      throw new Error(
+        'Multi-agent feedback needs an API key for each stage provider: OPENAI_API_KEY for '
+        + 'ChatGPT stages, and CLAUDE_API_KEY or ANTHROPIC_API_KEY for Claude stages.',
+      );
+    }
+  } else if (llmProvider === 'anthropic' && !hasProviderKey('anthropic')) {
     throw new Error('Claude feedback generation requires CLAUDE_API_KEY or ANTHROPIC_API_KEY.');
-  }
-  if (llmProvider === 'openai' && !process.env.OPENAI_API_KEY) {
+  } else if (llmProvider === 'openai' && !hasProviderKey('openai')) {
     throw new Error('OpenAI feedback generation requires OPENAI_API_KEY.');
   }
 
@@ -573,6 +657,12 @@ async function generateBaseFeedback({
     os.tmpdir(),
     `learnvia-feedback-${Date.now()}-${Math.random().toString(16).slice(2)}.html`
   );
+  const metaOutPath = isMultiAgent
+    ? path.join(
+      os.tmpdir(),
+      `learnvia-meta-${Date.now()}-${Math.random().toString(16).slice(2)}.json`,
+    )
+    : null;
   const versionOneHtmlPath = reusableVersionOne
     ? path.join(
       os.tmpdir(),
@@ -592,7 +682,7 @@ async function generateBaseFeedback({
     '--type', problem.type === 'free-response' ? 'open' : 'mcq',
     '--out', outputPath,
     '--tts', process.env.FEEDBACK_TTS_PROVIDER || 'openai',
-    '--llm', llmProvider,
+    '--llm', isMultiAgent ? maVariant.stage1Provider : llmProvider,
     '--feedback-version', feedbackVersion,
     '--worked-example-cache-dir', workedExampleCacheDirectory,
   ];
@@ -607,21 +697,42 @@ async function generateBaseFeedback({
 
   const knowledgePoints = [problem.topic, problem.skill, problem.feedbackGuidance].filter(Boolean);
   if (knowledgePoints.length) args.push('--knowledge-points', ...knowledgePoints);
-  if (feedbackMode === 'correct') args.push('--correct-response');
+  if (feedbackMode === 'correct' && !isMultiAgent) args.push('--correct-response');
 
-  if (configuredModel) {
-    args.push('--llm-model', configuredModel);
+  if (isMultiAgent) {
+    args.push(
+      '--stage1-llm', maVariant.stage1Provider,
+      '--stage1-model', maVariant.stage1Model,
+      '--stage2-llm', maVariant.stage2Provider,
+      '--stage2-model', maVariant.stage2Model,
+      '--stage1-pattern', maVariant.pattern,
+      '--stage1-n', String(maVariant.stage1N),
+    );
+  } else {
+    if (configuredModel) {
+      args.push('--llm-model', configuredModel);
+    }
+    const feedbackBaseUrl = llmProvider === 'anthropic'
+      ? process.env.ANTHROPIC_BASE_URL
+      : process.env.OPENAI_BASE_URL;
+    if (feedbackBaseUrl) args.push('--llm-base-url', feedbackBaseUrl);
   }
-  const feedbackBaseUrl = llmProvider === 'anthropic'
-    ? process.env.ANTHROPIC_BASE_URL
-    : process.env.OPENAI_BASE_URL;
-  if (feedbackBaseUrl) args.push('--llm-base-url', feedbackBaseUrl);
 
   try {
     await runPython(args, {
       TTS_PROVIDER: process.env.FEEDBACK_TTS_PROVIDER || 'openai',
       FEEDBACK_PIPELINE: process.env.FEEDBACK_PIPELINE || 'monolithic',
+      ...(metaOutPath ? { FEEDBACK_META_DUMP_PATH: metaOutPath } : {}),
     });
+    let multiAgentMeta = null;
+    if (metaOutPath) {
+      try {
+        multiAgentMeta = JSON.parse(await fs.readFile(metaOutPath, 'utf8'));
+      } catch (error) {
+        console.warn('multi-agent meta read failed:', error.message);
+        multiAgentMeta = { error: `Metadata generation failed: ${error.message}` };
+      }
+    }
     return {
       source: reusableVersionOne
         ? 'openai-version-one-reuse-generator'
@@ -636,11 +747,13 @@ async function generateBaseFeedback({
       format: 'html',
       title: problem.title || 'Generated feedback',
       html: await fs.readFile(outputPath, 'utf8'),
+      ...(multiAgentMeta ? { multiAgentMeta } : {}),
     };
   } finally {
     await fs.unlink(outputPath).catch(() => {});
     if (imageManifestPath) await fs.unlink(imageManifestPath).catch(() => {});
     if (versionOneHtmlPath) await fs.unlink(versionOneHtmlPath).catch(() => {});
+    if (metaOutPath) await fs.unlink(metaOutPath).catch(() => {});
   }
 }
 
@@ -693,6 +806,7 @@ async function generateAdaptiveOpenResponse({
   finalCacheKey,
   feedbackVersion,
   cacheDirectory,
+  variant = null,
 }) {
   const route = await resolveOpenResponseRoute(problem, studentResponse);
   const feedbackMode = feedbackModeFor(problem, selectedIndex, studentResponse, route);
@@ -717,24 +831,34 @@ async function generateAdaptiveOpenResponse({
     };
   }
   if (feedbackVersion !== DEFAULT_FEEDBACK_VERSION) {
+    const isMultiAgent = feedbackVersion === 'multi-agent';
     const generated = await generateBaseFeedback({
       problem,
       selectedIndex,
       studentResponse,
-      feedbackMode,
+      // The multi-agent comparison always authors the incorrect four-section arc, since its
+      // whole point is contrasting Stage 1/Stage 2 provider choices on a diagnosed error.
+      feedbackMode: isMultiAgent ? 'incorrect' : feedbackMode,
       feedbackVersion,
       cacheDirectory,
+      variant,
     });
     const feedback = {
       ...generated,
-      source: feedbackVersion === 'claude-five-section'
-        ? 'claude-five-section-generator'
-        : 'openai-five-section-generator',
-      cacheRole: `${feedbackVersion}-adaptive-final-feedback`,
+      source: isMultiAgent
+        ? 'multi-agent-generator'
+        : (feedbackVersion === 'claude-five-section'
+          ? 'claude-five-section-generator'
+          : 'openai-five-section-generator'),
+      cacheRole: isMultiAgent
+        ? 'multi-agent-feedback'
+        : `${feedbackVersion}-adaptive-final-feedback`,
       responseCategory: route?.category || UNCATEGORIZED_OPEN_RESPONSE,
       diagnosisSource: route?.source || 'local-fallback',
+      ...(isMultiAgent ? { variant: normalizeMultiAgentVariant(variant) } : {}),
     };
-    await writeCachedFeedback(finalCacheKey, feedback, cacheDirectory);
+    // Multi-agent runs are never cached — every request is a fresh comparison.
+    if (!isMultiAgent) await writeCachedFeedback(finalCacheKey, feedback, cacheDirectory);
     return feedback;
   }
   const routePack = await routePackFor({
@@ -763,24 +887,35 @@ async function generateAdaptiveOpenResponse({
 }
 
 async function generateLegacyFeedback({
-  problem, selectedIndex, studentResponse, cacheKey, feedbackVersion, cacheDirectory,
+  problem, selectedIndex, studentResponse, cacheKey, feedbackVersion, cacheDirectory, variant = null,
 }) {
-  const feedbackMode = isCorrectResponse(problem, selectedIndex, studentResponse)
-    ? 'correct'
-    : 'incorrect';
+  const isMultiAgent = feedbackVersion === 'multi-agent';
+  const feedbackMode = isMultiAgent || !isCorrectResponse(problem, selectedIndex, studentResponse)
+    ? 'incorrect'
+    : 'correct';
   const feedback = await generateBaseFeedback({
-    problem, selectedIndex, studentResponse, feedbackMode, feedbackVersion, cacheDirectory,
+    problem, selectedIndex, studentResponse, feedbackMode, feedbackVersion, cacheDirectory, variant,
   });
+  if (isMultiAgent) {
+    feedback.source = 'multi-agent-generator';
+    feedback.cacheRole = 'multi-agent-feedback';
+    feedback.variant = normalizeMultiAgentVariant(variant);
+    // Multi-agent runs are never cached — every request is a fresh comparison.
+    return feedback;
+  }
   await writeCachedFeedback(cacheKey, feedback, cacheDirectory);
   return feedback;
 }
 
-export async function handleVideoFeedback({ problem, selectedIndex, studentResponse, feedbackVersion: requestedVersion }) {
+export async function handleVideoFeedback({ problem, selectedIndex, studentResponse, feedbackVersion: requestedVersion, variant }) {
   if (!problem || selectedIndex == null) {
     throw new Error('Missing problem or selectedIndex');
   }
 
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
+  const normalizedVariant = feedbackVersion === 'multi-agent'
+    ? normalizeMultiAgentVariant(variant)
+    : null;
   const cacheDirectory = cacheDirectoryFor(feedbackVersion);
   const isAdaptiveOpenResponse = problem.type === 'free-response';
   const cacheKey = finalFeedbackCacheKey(
@@ -789,8 +924,11 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
     studentResponse,
     isAdaptiveOpenResponse,
     feedbackVersion,
+    normalizedVariant,
   );
-  const bypassCache = shouldBypassFeedbackCache(problem);
+  // The multi-agent comparison always generates fresh: it is a live A/B of provider/pattern
+  // choices, so a cached result would defeat the point (and freeze the per-stage timings).
+  const bypassCache = shouldBypassFeedbackCache(problem) || feedbackVersion === 'multi-agent';
   const usesStaticRoutes = isAdaptiveOpenResponse
     && feedbackVersion === DEFAULT_FEEDBACK_VERSION
     && hasPreGeneratedOpenResponseRoutes(problem);
@@ -808,10 +946,11 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
   const generation = isAdaptiveOpenResponse
     ? generateAdaptiveOpenResponse({
       problem, selectedIndex, studentResponse, finalCacheKey: cacheKey,
-      feedbackVersion, cacheDirectory,
+      feedbackVersion, cacheDirectory, variant: normalizedVariant,
     })
     : generateLegacyFeedback({
       problem, selectedIndex, studentResponse, cacheKey, feedbackVersion, cacheDirectory,
+      variant: normalizedVariant,
     });
   inFlightGenerations.set(cacheKey, generation);
   try {
@@ -822,7 +961,7 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
 }
 
 export async function needsVideoFeedbackGeneration({
-  problem, selectedIndex, studentResponse, feedbackVersion: requestedVersion,
+  problem, selectedIndex, studentResponse, feedbackVersion: requestedVersion, variant,
 } = {}) {
   if (!problem || selectedIndex == null) return false;
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
@@ -834,6 +973,9 @@ export async function needsVideoFeedbackGeneration({
     // Runtime work is only a short classification followed by a route-cache read.
     return false;
   }
+  const normalizedVariant = feedbackVersion === 'multi-agent'
+    ? normalizeMultiAgentVariant(variant)
+    : null;
   const cacheDirectory = cacheDirectoryFor(feedbackVersion);
   const isAdaptiveOpenResponse = problem.type === 'free-response';
   const cacheKey = finalFeedbackCacheKey(
@@ -842,9 +984,11 @@ export async function needsVideoFeedbackGeneration({
     studentResponse,
     isAdaptiveOpenResponse,
     feedbackVersion,
+    normalizedVariant,
   );
   if (inFlightGenerations.has(cacheKey)) return false;
-  if (shouldBypassFeedbackCache(problem)) return true;
+  // Multi-agent always generates fresh, so it always counts as new work (and is rate-limited).
+  if (shouldBypassFeedbackCache(problem) || feedbackVersion === 'multi-agent') return true;
   return !(await readCachedFeedback(cacheKey, {
     designVersions: acceptedFinalDesignVersions(problem, selectedIndex, studentResponse, feedbackVersion),
     cacheDirectory,

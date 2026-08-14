@@ -1,11 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { fetchVideoFeedback } from '../api/videoFeedback';
+import FeedbackFrame from './FeedbackFrame';
 
-export default function VideoFeedbackPlayer({ question, selectedIndex, studentResponse, feedbackVersion }) {
+export default function VideoFeedbackPlayer({
+  question,
+  selectedIndex,
+  studentResponse,
+  feedbackVersion,
+  variant = null,
+}) {
   const [feedback, setFeedback] = useState(null);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState('');
+
+  // A variant only exists for the multi-agent comparison grid; serialize it so the refetch
+  // effect re-runs when the provider/pattern combination changes.
+  const variantKey = useMemo(() => (variant ? JSON.stringify(variant) : ''), [variant]);
 
   useEffect(() => {
     let cancelled = false;
@@ -17,7 +28,7 @@ export default function VideoFeedbackPlayer({ question, selectedIndex, studentRe
 
       try {
         const data = await fetchVideoFeedback({
-          problem: question, selectedIndex, studentResponse, feedbackVersion,
+          problem: question, selectedIndex, studentResponse, feedbackVersion, variant,
         });
         if (!cancelled) {
           setFeedback(data);
@@ -35,28 +46,8 @@ export default function VideoFeedbackPlayer({ question, selectedIndex, studentRe
     return () => {
       cancelled = true;
     };
-  }, [question, selectedIndex, studentResponse, feedbackVersion]);
-
-  function syncIframeHeight(event) {
-    const iframe = event.currentTarget;
-    const doc = iframe.contentDocument;
-    if (!doc) return;
-
-    iframe._feedbackResizeObserver?.disconnect();
-    const resize = () => {
-      const height = Math.max(
-        720,
-        doc.documentElement?.scrollHeight || 0,
-        doc.body?.scrollHeight || 0,
-      );
-      iframe.style.height = `${height}px`;
-    };
-
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(doc.documentElement);
-    iframe._feedbackResizeObserver = observer;
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question, selectedIndex, studentResponse, feedbackVersion, variantKey]);
 
   return (
     <section className="video-feedback video-feedback--embedded">
@@ -77,13 +68,7 @@ export default function VideoFeedbackPlayer({ question, selectedIndex, studentRe
       )}
 
       {status === 'ready' && feedback?.format === 'html' && (
-        <iframe
-          className="video-feedback__iframe"
-          title="Generated video feedback"
-          srcDoc={feedback.html}
-          sandbox="allow-scripts allow-same-origin allow-forms"
-          onLoad={syncIframeHeight}
-        />
+        <FeedbackFrame html={feedback.html} />
       )}
     </section>
   );

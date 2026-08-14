@@ -10,6 +10,11 @@ import {
 } from 'lucide-react';
 import MathText from './MathText';
 import VideoFeedbackPlayer from './VideoFeedbackPlayer';
+import FeedbackComparison from './FeedbackComparison';
+
+// Frontend-only sentinel: fan the submission out to every multi-agent variant instead of
+// requesting a single feedback player.
+const MULTI_AGENT_COMPARE = 'multi-agent-compare';
 
 const DIFFICULTY_BADGE = {
   easy: { label: 'Easy', className: 'pill pill-easy' },
@@ -133,7 +138,11 @@ export default function QuestionPanel({
                         animate={{ opacity: 1, y: 0 }}
                         className="opt__visual"
                       >
-                        <VideoFeedbackPlayer question={question} selectedIndex={idx} selectedOption={opt} feedbackVersion={feedbackVersion} />
+                        {feedbackVersion === MULTI_AGENT_COMPARE ? (
+                          <FeedbackComparison question={question} selectedIndex={idx} />
+                        ) : (
+                          <VideoFeedbackPlayer question={question} selectedIndex={idx} selectedOption={opt} feedbackVersion={feedbackVersion} />
+                        )}
                       </motion.div>
                     )}
                   </li>
@@ -175,7 +184,11 @@ export default function QuestionPanel({
                   animate={{ opacity: 1, y: 0 }}
                   className="opt__visual free-response__visual"
                 >
-                  <VideoFeedbackPlayer question={question} selectedIndex={0} selectedOption={feedbackOption} studentResponse={textAnswer} feedbackVersion={feedbackVersion} />
+                  {feedbackVersion === MULTI_AGENT_COMPARE ? (
+                    <FeedbackComparison question={question} selectedIndex={0} studentResponse={textAnswer} />
+                  ) : (
+                    <VideoFeedbackPlayer question={question} selectedIndex={0} selectedOption={feedbackOption} studentResponse={textAnswer} feedbackVersion={feedbackVersion} />
+                  )}
                 </motion.div>
               )}
             </div>

@@ -15,8 +15,10 @@ const {
   feedbackOptionLabel,
   handleVideoFeedback,
   legacyFeedbackCacheKey,
+  multiAgentFeedbackCacheKey,
   needsVideoFeedbackGeneration,
   normalizeFeedbackVersion,
+  normalizeMultiAgentVariant,
   shouldBypassFeedbackCache,
 } = await import('../api/video-feedback.js');
 const { handleRetryFeedback } = await import('../api/_handlers.js');
@@ -407,4 +409,49 @@ test('a correct form plus a conflicting limit value receives the four-section mi
   assert.ok(generated.html.includes(studentResponse));
   assert.ok(generated.html.includes('You correctly identified the expression'));
   assert.match(generated.html, /const STEPS = \[\{"scene": "s1"[\s\S]*\{"scene": "s4"/);
+});
+
+test('multi-agent is a recognized feedback version', () => {
+  assert.equal(normalizeFeedbackVersion('multi-agent'), 'multi-agent');
+});
+
+test('multi-agent variant descriptors normalize aliases, patterns, and Best-of-N count', () => {
+  const claudeSingle = normalizeMultiAgentVariant({
+    stage1Provider: 'claude', stage2Provider: 'chatgpt', pattern: 'single', stage1N: 4,
+  });
+  assert.equal(claudeSingle.stage1Provider, 'anthropic');
+  assert.equal(claudeSingle.stage2Provider, 'openai');
+  assert.equal(claudeSingle.pattern, 'single');
+  // A single call never fans out, so its Best-of-N count is pinned to 1 for a stable key.
+  assert.equal(claudeSingle.stage1N, 1);
+  assert.equal(claudeSingle.stage1Model, 'claude-opus-5');
+  assert.equal(claudeSingle.stage2Model, 'gpt-5.5');
+
+  const bestOfN = normalizeMultiAgentVariant({ pattern: 'best-of-n', stage1N: 99 });
+  assert.equal(bestOfN.pattern, 'best-of-n');
+  assert.equal(bestOfN.stage1N, 5); // clamped to the [2, 5] range
+  // Unknown providers default to ChatGPT/OpenAI.
+  assert.equal(bestOfN.stage1Provider, 'openai');
+  assert.equal(bestOfN.stage2Provider, 'openai');
+});
+
+test('multi-agent cache keys are isolated by every stage-config field', () => {
+  const problem = questions.find((question) => question.id === 'one-to-infinity-open-response');
+  const response = 'The limit is one.';
+  const key = (variant) => multiAgentFeedbackCacheKey(problem, 0, response, variant);
+  const base = { stage1Provider: 'anthropic', stage2Provider: 'openai', pattern: 'single' };
+
+  // Identical variants (and Best-of-N count differences under a single call) collapse to one key.
+  assert.equal(key(base), key({ ...base, stage1N: 5 }));
+  // Each provider/pattern axis must fork the key so variants never overwrite each other.
+  assert.notEqual(key(base), key({ ...base, stage1Provider: 'openai' }));
+  assert.notEqual(key(base), key({ ...base, stage2Provider: 'anthropic' }));
+  assert.notEqual(key(base), key({ ...base, pattern: 'best-of-n' }));
+  // Under Best-of-N the generator count changes the output, so it must change the key.
+  assert.notEqual(
+    key({ ...base, pattern: 'best-of-n', stage1N: 2 }),
+    key({ ...base, pattern: 'best-of-n', stage1N: 4 }),
+  );
+  // A multi-agent key must never collide with the other learning paths' keys.
+  assert.notEqual(key(base), adaptiveFeedbackCacheKey(problem, 0, response));
 });

@@ -86,11 +86,46 @@ Run both frontend and backend:
 npm run dev:all
 ```
 
-On entry, the app asks which OpenAI learning path to use:
+On entry, the app asks which learning path to use:
 
 - Version 1: Detect → Learn → Correct → Reveal.
 - Version 2: Detect → Correct; a correct first retry ends the feedback, while an incorrect retry
   continues to Learn → Re-correct → Reveal.
+- Compare · Multi-agent: an eight-variant comparison grid (see below).
+
+## Multi-agent comparison
+
+The "Compare · Multi-agent" path implements the staged pipeline in `Multi-agent.md` and renders
+every combination side by side after a submission:
+
+- **Stage 0 — Front door:** the existing cache short-circuit and misconception routing.
+- **Stage 1 — Diagnosis:** one strong `CORE_BLUEPRINT` blueprint, produced either as a **single
+  strong call** or as **Best-of-N + Judge** (N parallel diagnoses, one judge picks the best).
+- **Stage 2 — Section production:** a **true four-agent parallel fan-out** (Mistake, Rule +
+  Example, Apply, Reveal) plus one visual worker; the answer is embargoed to the Reveal agent.
+- **Stage 4 — Assembly:** the existing deterministic template merge (no LLM).
+
+Every variant renders the **Version 1** learning arc (Detect → Learn → Correct → Reveal); only
+the models and the Stage 1 pattern change. Each of Stage 1 and Stage 2 runs independently on
+**Claude** (`claude-opus-5`) or **ChatGPT** (`gpt-5.5`), so the grid shows
+`{single, Best-of-N} × {Stage 1: Claude, ChatGPT} × {Stage 2: Claude, ChatGPT}` = 8 cards, two
+per row. Each card generates on demand (or use "Generate all 8"), keeps an inline preview, and
+offers:
+
+- **Expand** — the full-screen player for that variant.
+- **Diagnosis** — the Stage 1 `CORE_BLUEPRINT` (how the diagnosis read the response, the decisive
+  error, the teaching bridge, the planned sections/visual, and — for Best-of-N — the judge's pick).
+- **Stage 1 / Stage 2 / Audio / Total timing** — generation time per stage (the Python generator
+  writes a timing sidecar that the Node bridge attaches to the feedback payload as `multiAgentMeta`).
+
+The multi-agent comparison **always generates fresh** — it never reads from or writes to the
+feedback cache — because it is a live A/B of provider/pattern choices and a cached result would
+freeze the timings. Every card render (and "Generate all 8") is therefore new work counted
+against the feedback rate limit.
+
+Generating the variants live needs **both** `OPENAI_API_KEY` and `CLAUDE_API_KEY` in `.env`
+(see `.env.example`). The Node bridge passes per-stage flags to the Python generator:
+`--feedback-version multi-agent --stage1-llm … --stage2-llm … --stage1-pattern single|best-of-n`.
 
 New results are saved as both `.json` and directly openable `.html` files under
 `feedback_review_cache/<version>/`. The first valid worked-example core for each question is stored

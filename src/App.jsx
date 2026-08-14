@@ -17,7 +17,18 @@ const FEEDBACK_VERSIONS = [
     path: 'Detect → Correct → (Learn → Re-correct → Reveal)',
     description: 'Stops after a correct first retry; teaches and retries again only when needed.',
   },
+  {
+    id: 'multi-agent-compare',
+    name: 'Compare · Multi-agent',
+    path: 'Stage 1 diagnosis × Stage 2 fan-out, on Claude or ChatGPT',
+    description: 'Eight variants side by side: single vs Best-of-N diagnosis, each stage on Claude or ChatGPT.',
+  },
 ];
+
+function versionShortLabel(id) {
+  if (id === 'multi-agent-compare') return 'Compare';
+  return id === 'openai-five-section' ? 'Version 2' : 'Version 1';
+}
 
 export default function App() {
   const [feedbackVersion, setFeedbackVersion] = useState(null);
@@ -57,7 +68,7 @@ export default function App() {
         <div className="topbar__stats">
           {feedbackVersion && (
             <button className="topbar__version" type="button" onClick={() => setFeedbackVersion(null)}>
-              {feedbackVersion === 'openai-five-section' ? 'Version 2' : 'Version 1'}
+              {versionShortLabel(feedbackVersion)}
               <span>Change</span>
             </button>
           )}
