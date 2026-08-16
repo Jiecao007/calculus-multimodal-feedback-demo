@@ -44,11 +44,21 @@ const FEEDBACK_VERSIONS = new Set([
 
 // Default models for the multi-agent pipeline, resolved per stage provider. Kept independent
 // of the single-path FEEDBACK_LLM_MODEL so the comparison grid stays stable and explicit.
+// The optional *_STAGE2_MODEL overrides let Stage 1 (diagnosis, thinking-heavy) run a strong
+// model while Stage 2 (section rendering from an authoritative blueprint) runs a cheaper one.
 const MULTIAGENT_OPENAI_MODEL = process.env.MULTIAGENT_OPENAI_MODEL || 'gpt-5.5';
 const MULTIAGENT_ANTHROPIC_MODEL = process.env.MULTIAGENT_ANTHROPIC_MODEL || 'claude-opus-5';
+const MULTIAGENT_OPENAI_STAGE2_MODEL =
+  process.env.MULTIAGENT_OPENAI_STAGE2_MODEL || MULTIAGENT_OPENAI_MODEL;
+const MULTIAGENT_ANTHROPIC_STAGE2_MODEL =
+  process.env.MULTIAGENT_ANTHROPIC_STAGE2_MODEL || MULTIAGENT_ANTHROPIC_MODEL;
 
 function multiAgentModelFor(provider) {
   return provider === 'anthropic' ? MULTIAGENT_ANTHROPIC_MODEL : MULTIAGENT_OPENAI_MODEL;
+}
+
+function multiAgentStage2ModelFor(provider) {
+  return provider === 'anthropic' ? MULTIAGENT_ANTHROPIC_STAGE2_MODEL : MULTIAGENT_OPENAI_STAGE2_MODEL;
 }
 
 // Normalize an incoming variant descriptor into a stable, canonical shape. Accepts friendly
@@ -73,7 +83,7 @@ export function normalizeMultiAgentVariant(variant = {}) {
     pattern,
     stage1N,
     stage1Model: multiAgentModelFor(stage1Provider),
-    stage2Model: multiAgentModelFor(stage2Provider),
+    stage2Model: multiAgentStage2ModelFor(stage2Provider),
   };
 }
 

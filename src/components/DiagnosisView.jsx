@@ -19,6 +19,12 @@ function providerLabel(provider) {
   return provider === 'anthropic' ? 'Claude' : 'ChatGPT';
 }
 
+function tokDetail(tokens) {
+  if (tokens?.total == null) return null;
+  const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  return `${fmt(tokens.total)} tokens (${fmt(tokens.input)} in / ${fmt(tokens.output)} out)`;
+}
+
 // Renders the Stage 1 CORE_BLUEPRINT so you can see how the diagnosis was produced — the exact
 // reading, the decisive error, the teaching bridge, the planned sections/visual, and (for
 // Best-of-N) how many candidates ran and why the judge picked this one.
@@ -34,8 +40,8 @@ export default function DiagnosisView({ meta }) {
   return (
     <div className="diagnosis-view">
       <div className="diagnosis-view__timing">
-        <span><Clock size={13} /> Stage 1 diagnosis <strong>{secs(stage1.ms)}</strong> · {providerLabel(stage1.provider)} ({stage1.model})</span>
-        <span><Clock size={13} /> Stage 2 sections <strong>{secs(stage2.ms)}</strong> · {providerLabel(stage2.provider)} ({stage2.model})</span>
+        <span><Clock size={13} /> Stage 1 diagnosis <strong>{secs(stage1.ms)}</strong> · {providerLabel(stage1.provider)} ({stage1.model}){tokDetail(stage1.tokens) ? <> · {tokDetail(stage1.tokens)}</> : null}</span>
+        <span><Clock size={13} /> Stage 2 sections <strong>{secs(stage2.ms)}</strong> · {providerLabel(stage2.provider)} ({stage2.model}){tokDetail(stage2.tokens) ? <> · {tokDetail(stage2.tokens)}</> : null}</span>
         <span><Clock size={13} /> Audio (TTS) <strong>{secs(meta.audio_ms)}</strong></span>
         <span><Clock size={13} /> Total <strong>{secs(meta.total_ms)}</strong></span>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Play, Maximize2, Stethoscope, Clock, AlertCircle,
+  Play, Maximize2, Stethoscope, Clock, AlertCircle, RotateCw,
 } from 'lucide-react';
 import { fetchVideoFeedback } from '../api/videoFeedback';
 import FeedbackFrame from './FeedbackFrame';
@@ -9,6 +9,12 @@ import DiagnosisView from './DiagnosisView';
 
 function secs(ms) {
   return ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`;
+}
+
+function tok(tokens) {
+  const total = tokens?.total;
+  if (total == null) return null;
+  return total >= 1000 ? `${(total / 1000).toFixed(1)}k tok` : `${total} tok`;
 }
 
 // One variant of the comparison grid: it owns its own fetch state, keeps an inline preview
@@ -29,8 +35,15 @@ export default function ComparisonCard({
   const [status, setStatus] = useState('idle'); // idle | loading | ready | error
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null); // 'expand' | 'diagnosis' | null
+  const [runId, setRunId] = useState(0); // bumped by the header button to force a re-run
 
   const variantKey = useMemo(() => JSON.stringify(variant), [variant]);
+
+  const runCard = () => {
+    if (status === 'loading') return;
+    if (!armed) onArm();
+    else setRunId((n) => n + 1);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -72,19 +85,36 @@ export default function ComparisonCard({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [armed, variantKey, question, selectedIndex, studentResponse]);
+  }, [armed, runId, variantKey, question, selectedIndex, studentResponse]);
 
   const meta = feedback?.multiAgentMeta;
 
   return (
     <article className="feedback-compare__card">
       <header className="feedback-compare__label">
-        <span className="feedback-compare__pattern">{patternLabel}</span>
+        <div className="feedback-compare__label-row">
+          <span className="feedback-compare__pattern">{patternLabel}</span>
+          <button
+            type="button"
+            className="ma-btn ma-btn--run"
+            onClick={runCard}
+            disabled={status === 'loading'}
+            title={status === 'idle' ? 'Run this variant' : 'Re-run this variant'}
+          >
+            {status === 'idle'
+              ? <><Play size={13} /> Run</>
+              : <><RotateCw size={13} className={status === 'loading' ? 'ma-spin' : undefined} /> {status === 'loading' ? 'Running…' : 'Re-run'}</>}
+          </button>
+        </div>
         <span className="feedback-compare__flow">
           <span className="tag-model tag-model--s1">{stage1Label}</span>
-          <span className="feedback-compare__arrow">diagnosis →</span>
+          <span className="feedback-compare__arrow">
+            diagnosis{tok(meta?.stage1?.tokens) ? ` (${tok(meta.stage1.tokens)})` : ''} →
+          </span>
           <span className="tag-model tag-model--s2">{stage2Label}</span>
-          <span className="feedback-compare__arrow">sections</span>
+          <span className="feedback-compare__arrow">
+            sections{tok(meta?.stage2?.tokens) ? ` (${tok(meta.stage2.tokens)})` : ''}
+          </span>
         </span>
       </header>
 

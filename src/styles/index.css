@@ -1151,10 +1151,30 @@ a:hover { text-decoration: underline; }
   gap: 6px;
 }
 
+.feedback-compare__label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .feedback-compare__pattern {
   font-weight: 700;
   font-size: 13px;
   color: var(--color-text);
+}
+
+.ma-btn--run:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.ma-spin {
+  animation: ma-spin 1s linear infinite;
+}
+
+@keyframes ma-spin {
+  to { transform: rotate(360deg); }
 }
 
 .feedback-compare__flow {

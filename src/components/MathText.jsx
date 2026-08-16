@@ -150,14 +150,35 @@ function renderMath(latex, key, displayMode = false) {
   }
 }
 
+// A line that IS entirely math: it starts with a LaTeX command and contains at least two
+// commands overall. LLM blueprints often emit bare formula lines (with prose inside \text{})
+// using constructs the shallow token regex cannot parse — nested {{...}}, escaped spaces "\ ",
+// bracketed intervals, bare single letters. KaTeX handles all of those natively, so we hand
+// the whole line to it instead of tokenizing.
+const FULL_MATH_LINE_START = /^\s*\\[a-zA-Z]+/;
+function isFullMathLine(line) {
+  return FULL_MATH_LINE_START.test(line)
+    && (line.match(/\\[a-zA-Z]+/g) || []).length >= 2;
+}
+
 export default function MathText({ text, className }) {
   const nodes = useMemo(() => {
     if (!text) return [];
-    return tokenize(text).map((seg, idx) => {
-      if (seg.kind === 'math') return renderMath(seg.body, `m${idx}`, seg.display);
-      if (seg.kind === 'br') return <br key={`br${idx}`} />;
-      return <span key={`t${idx}`}>{seg.body}</span>;
+    const out = [];
+    String(text).split('\n').forEach((line, li) => {
+      if (li > 0) out.push(<br key={`ln${li}`} />);
+      if (isFullMathLine(line)) {
+        out.push(renderMath(line.trim(), `L${li}`, false));
+        return;
+      }
+      tokenize(line).forEach((seg, idx) => {
+        const key = `${li}-${idx}`;
+        if (seg.kind === 'math') out.push(renderMath(seg.body, `m${key}`, seg.display));
+        else if (seg.kind === 'br') out.push(<br key={`br${key}`} />);
+        else out.push(<span key={`t${key}`}>{seg.body}</span>);
+      });
     });
+    return out;
   }, [text]);
   return <span className={className}>{nodes}</span>;
 }
