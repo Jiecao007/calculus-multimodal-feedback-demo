@@ -20,8 +20,8 @@ const {
   normalizeFeedbackVersion,
   normalizeMultiAgentVariant,
   shouldBypassFeedbackCache,
-} = await import('../api/video-feedback.js');
-const { handleRetryFeedback } = await import('../api/_handlers.js');
+} = await import('../backend/api/video-feedback.js');
+const { handleRetryFeedback } = await import('../backend/api/_handlers.js');
 const {
   fallbackOpenResponseCategory,
   fallbackOpenResponseDiagnosis,
@@ -29,10 +29,10 @@ const {
   hasPreGeneratedOpenResponseRoutes,
   preGeneratedOpenResponseRoutes,
   TANGENT_SLOPE_OPEN_RESPONSE_QUESTION_ID,
-} = await import('../api/open-response-categories.js');
-const { default: questions } = await import('../src/data/demoQuestionSet.js');
+} = await import('../backend/api/open-response-categories.js');
+const { default: questions } = await import('../frontend/src/data/demoQuestionSet.js');
 const learningByDoingQuestions = JSON.parse(
-  await fs.readFile(new URL('../src/data/learningByDoingQuestions.json', import.meta.url), 'utf8'),
+  await fs.readFile(new URL('../frontend/src/data/learningByDoingQuestions.json', import.meta.url), 'utf8'),
 );
 
 after(async () => {
@@ -255,24 +255,24 @@ test('OpenAI learning paths use distinct version identities and cache keys', () 
 
 test('Version 2 preserves the Version 1 player and inserts one progressive correction gate', async () => {
   const template = await fs.readFile(
-    new URL('../feedback_generator/openai_five_section_template.html', import.meta.url),
+    new URL('../backend/feedback_generator/openai_five_section_template.html', import.meta.url),
     'utf8',
   );
   const claudeTemplate = await fs.readFile(
-    new URL('../feedback_generator/claude_feedback_template.html', import.meta.url),
+    new URL('../backend/feedback_generator/claude_feedback_template.html', import.meta.url),
     'utf8',
   );
 
   const versionOneTemplate = await fs.readFile(
-    new URL('../feedback_generator/feedback_template.html', import.meta.url),
+    new URL('../backend/feedback_generator/feedback_template.html', import.meta.url),
     'utf8',
   );
   const generator = await fs.readFile(
-    new URL('../feedback_generator/generate_feedback.py', import.meta.url),
+    new URL('../backend/feedback_generator/generate_feedback.py', import.meta.url),
     'utf8',
   );
   const immediatePrompt = await fs.readFile(
-    new URL('../feedback_generator/openai_immediate_correction_prompt.txt', import.meta.url),
+    new URL('../backend/feedback_generator/openai_immediate_correction_prompt.txt', import.meta.url),
     'utf8',
   );
 
@@ -343,7 +343,7 @@ test('Claude feedback cache keys are isolated by provider flow and model', () =>
 test('adaptive composition safely injects exact response evidence and replaces only Section 1 narration', async () => {
   const problem = questions.find((question) => question.id === 'one-to-infinity-open-response');
   const route = JSON.parse(await fs.readFile(
-    new URL('../feedback_cache_seed/15e8fd5bf7abd30b3e20455e6ee3664f8b3d24171e00ba963a47833298326724.json', import.meta.url),
+    new URL('../backend/feedback_cache_seed/15e8fd5bf7abd30b3e20455e6ee3664f8b3d24171e00ba963a47833298326724.json', import.meta.url),
     'utf8',
   ));
   const response = 'I think the limit is 1 <script>alert("no")</script>.';

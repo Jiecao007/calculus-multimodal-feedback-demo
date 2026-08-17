@@ -1,8 +1,8 @@
 node_modules
 .venv
 .feedback-cache
-feedback_review_cache/*
-!feedback_review_cache/README.md
+backend/feedback_review_cache/*
+!backend/feedback_review_cache/README.md
 dist
 .env
 .env.local
@@ -10,4 +10,4 @@ dist
 .vercel
 __pycache__/
 *.py[cod]
-feedback_generator/output/
+backend/feedback_generator/output/

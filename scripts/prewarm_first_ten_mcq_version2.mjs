@@ -1,6 +1,6 @@
 import 'dotenv/config';
-import questions from '../src/data/learningByDoingQuestions.json' with { type: 'json' };
-import { handleVideoFeedback } from '../api/video-feedback.js';
+import questions from '../frontend/src/data/learningByDoingQuestions.json' with { type: 'json' };
+import { handleVideoFeedback } from '../backend/api/video-feedback.js';
 
 // The first ten learning-by-doing positions contain nine MCQs; 2.3 is open-ended.
 const selected = questions.slice(0, 10).filter(

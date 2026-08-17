@@ -41,6 +41,9 @@ def load_project_environment():
     project_root = Path(__file__).resolve().parent.parent
     for key, value in load_dotenv(project_root / ".env").items():
         os.environ.setdefault(key, value)
+    # The repo-level .env lives one directory above backend/; merge it as a fallback.
+    for key, value in load_dotenv(project_root.parent / ".env").items():
+        os.environ.setdefault(key, value)
 
 
 def main():

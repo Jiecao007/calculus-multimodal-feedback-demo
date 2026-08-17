@@ -3,33 +3,22 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
-    "dev": "vite",
-    "server": "node server.js",
-    "start": "node server.js",
-    "dev:all": "concurrently -k -n api,web -c blue,magenta \"node server.js\" \"vite\"",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "npm run dev -w frontend",
+    "server": "node backend/server.js",
+    "start": "node backend/server.js",
+    "dev:all": "concurrently -k -n api,web -c blue,magenta \"node backend/server.js\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w frontend",
+    "preview": "npm run preview -w frontend",
     "rebuild-questions": "python3 scripts/build_questions.py",
     "prewarm:version2:first10": "node scripts/prewarm_first_ten_mcq_version2.mjs",
     "test": "node --test"
   },
-  "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.21.2",
-    "framer-motion": "^11.18.2",
-    "katex": "^0.16.21",
-    "lucide-react": "^0.469.0",
-    "openai": "^4.79.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
   "devDependencies": {
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
-    "concurrently": "^9.1.2",
-    "vite": "^5.4.11"
+    "concurrently": "^9.1.2"
   }
 }

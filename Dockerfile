@@ -6,12 +6,15 @@ RUN apt-get update \
 
 WORKDIR /app
 
+# Workspace manifests first so dependency layers cache independently of app code.
 COPY package.json package-lock.json ./
+COPY backend/package.json ./backend/package.json
+COPY frontend/package.json ./frontend/package.json
 RUN npm ci
 
-COPY feedback_generator/requirements.txt ./feedback_generator/requirements.txt
+COPY backend/feedback_generator/requirements.txt ./backend/feedback_generator/requirements.txt
 RUN python3 -m venv /opt/feedback-venv \
-  && /opt/feedback-venv/bin/pip install --no-cache-dir -r feedback_generator/requirements.txt
+  && /opt/feedback-venv/bin/pip install --no-cache-dir -r backend/feedback_generator/requirements.txt
 
 # Bump this marker when Render must rebuild the application-copy layer instead of
 # reusing an older image whose dependency layers are still valid.
@@ -30,4 +33,4 @@ ENV FEEDBACK_PIPELINE=monolithic
 
 EXPOSE 10000
 
-CMD ["npm", "start"]
+CMD ["node", "backend/server.js"]

@@ -4967,6 +4967,9 @@ def main():
     args = ap.parse_args()
 
     env = load_dotenv(PROJECT_ROOT / ".env")
+    # The repo-level .env lives one directory above backend/; merge it as a fallback.
+    for key, value in load_dotenv(PROJECT_ROOT.parent / ".env").items():
+        env.setdefault(key, value)
     if args.llm == "anthropic":
         api_key = (
             env.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")

@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROBLEM_XLSX = HERE / "calc1_problems.xlsx"
 KSA_XLSX = HERE / "ksa_descriptions.xlsx"
-OUT_PATH = ROOT / "src" / "data" / "questions.json"
+OUT_PATH = ROOT / "frontend" / "src" / "data" / "questions.json"
 
 
 # ---------------------------------------------------------------------------

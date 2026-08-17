@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const distDir = path.join(__dirname, 'dist');
+const distDir = path.join(__dirname, 'frontend', 'dist');
 const apiTarget = process.env.API_TARGET || 'http://127.0.0.1:3002';
 
 process.on('uncaughtException', (err) => {

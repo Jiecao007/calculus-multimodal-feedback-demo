@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import questions from '../src/data/learningByDoingQuestions.json' with { type: 'json' };
+import questions from '../frontend/src/data/learningByDoingQuestions.json' with { type: 'json' };
 
 
 test('the student app question set contains the selected 25-item sequence', () => {

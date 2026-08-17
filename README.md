@@ -7,7 +7,7 @@ After a student submits an answer, the frontend calls the Node endpoint
 `/api/video-feedback`. That endpoint invokes:
 
 ```text
-feedback_generator/generate_feedback.py
+backend/feedback_generator/generate_feedback.py
 ```
 
 The generated standalone feedback HTML is embedded back into the platform with
@@ -29,6 +29,19 @@ a fallback, and that result is still composed and cached. Because Section 1 narr
 runtime, it uses the player's browser-TTS fallback; pre-generated later sections retain their
 embedded OpenAI audio.
 
+## Project Structure
+
+The repo is split into two npm workspaces plus shared tooling at the root:
+
+- `backend/` — Express server (`server.js`), API routes (`api/`), the Python feedback
+  generator (`feedback_generator/`), and the committed seed cache (`feedback_cache_seed/`).
+- `frontend/` — the React/Vite app (`src/`, `index.html`, `vite.config.js`, `public/`).
+- `test/`, `scripts/`, `.env` — shared, stay at the repo root.
+
+Root commands (`npm run dev:all`, `npm run build`, `npm test`) work as before. The backend can
+also run standalone with `cd backend && npm run dev`. The Vercel deploy path (`vercel.json` and
+the serverless wrappers in `backend/api/`) is retired; Render/Docker is the supported deploy.
+
 ## Run Locally
 
 Install Node dependencies:
@@ -40,7 +53,7 @@ npm install
 Install Python dependencies for the original feedback generator:
 
 ```bash
-python -m pip install -r feedback_generator/requirements.txt
+python -m pip install -r backend/feedback_generator/requirements.txt
 ```
 
 Create `.env` from the example:
@@ -153,7 +166,7 @@ http://127.0.0.1:5173/
 The active demo question set is defined in:
 
 ```text
-src/data/learningByDoingQuestions.json
+frontend/src/data/learningByDoingQuestions.json
 ```
 
 It contains the selected 25-item derivative learning-by-doing sequence: five
@@ -165,12 +178,12 @@ as a prewritten replacement for generated feedback.
 
 ## Important Files
 
-- `feedback_generator/generate_feedback.py`: original Python generator
-- `feedback_generator/classify_open_response.py`: real-time route selection and Section 1 diagnosis
-- `feedback_generator/feedback_template.html`: original generated-player template
-- `api/video-feedback.js`: Node bridge that invokes the Python generator
-- `api/open-response-categories.js`: misconception routes and local diagnostic fallback
-- `src/components/VideoFeedbackPlayer.jsx`: iframe embed for generated feedback HTML
+- `backend/feedback_generator/generate_feedback.py`: original Python generator
+- `backend/feedback_generator/classify_open_response.py`: real-time route selection and Section 1 diagnosis
+- `backend/feedback_generator/feedback_template.html`: original generated-player template
+- `backend/api/video-feedback.js`: Node bridge that invokes the Python generator
+- `backend/api/open-response-categories.js`: misconception routes and local diagnostic fallback
+- `frontend/src/components/VideoFeedbackPlayer.jsx`: iframe embed for generated feedback HTML
 
 ## Notes
 

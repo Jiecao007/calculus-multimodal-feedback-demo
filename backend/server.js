@@ -139,7 +139,7 @@ app.post('/api/retry-feedback', async (req, res) => {
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 if (process.env.NODE_ENV === 'production') {
-  const distDir = path.join(__dirname, 'dist');
+  const distDir = path.join(__dirname, '..', 'frontend', 'dist');
   app.use(express.static(distDir));
   app.get('*', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 }
