@@ -37,6 +37,7 @@ Return JSON only with exactly these keys:
 """
 
 
+# Merge the backend/ and repo-level .env files into os.environ (existing values win).
 def load_project_environment():
     project_root = Path(__file__).resolve().parent.parent
     for key, value in load_dotenv(project_root / ".env").items():
@@ -46,6 +47,20 @@ def load_project_environment():
         os.environ.setdefault(key, value)
 
 
+# CLI entry point: classify one open response onto an allowed route and author Section 1.
+#
+# Inputs come from argv: --question, --answer, --response (all required, truncated before
+# sending), --knowledge-points (JSON list, default "[]"), and --allowed-routes (required
+# JSON list of route objects with "id"). Makes one paid OpenAI chat call (model/timeout
+# from OPEN_RESPONSE_CLASSIFIER_MODEL / OPEN_RESPONSE_CLASSIFIER_TIMEOUT_MS, temperature
+# 0, JSON-object output) after merging .env files into os.environ.
+#
+# Output: prints the classifier's JSON verdict (category, verdict, evidence_quote,
+# section1_headline, section1_narration, …) to stdout. Returns None.
+#
+# Raises:
+#   RuntimeError: When no allowed route has an id, or the model returns a category that
+#     is not an allowed route.
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--question", required=True)

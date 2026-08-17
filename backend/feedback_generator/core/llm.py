@@ -8,6 +8,26 @@ import time
 
 from core.config import ANTHROPIC_MODEL, MODEL, _env_number
 
+# Bundle the item's source data into the canonical JSON payload sent to authoring models.
+#
+# Args:
+#   question: Full question stem text.
+#   answer: The correct answer / intended next step.
+#   response: The student's response text.
+#   qtype: Question type — "mcq" or "open".
+#   options: MCQ option texts in order, or None (becomes []).
+#   knowledge_points: Target concepts/skills, or None (becomes []).
+#   images: List of {"field", "label", "data_url"} source images, or None. Only label
+#     and field are included here; the binary data is attached separately per provider.
+#   include_transfer_practice: Whether the spec should include a transfer item.
+#   current_unit: Unit the learner is currently studying.
+#   teaching_trajectory: Ordered course units, or None (becomes []).
+#   shared_worked_example: Cached worked-example HTML fragment, or "" when absent.
+#
+# Returns:
+#   Dict with keys question, correct_answer, student_response, answer_type, options,
+#   knowledge_points, current_unit, teaching_trajectory, include_transfer_practice,
+#   shared_worked_example, and source_images ([{label, field}]).
 def _source_payload(question, answer, response, qtype, options, knowledge_points=None,
                     images=None, include_transfer_practice=False, current_unit="",
                     teaching_trajectory=None, shared_worked_example=""):
@@ -29,6 +49,10 @@ def _source_payload(question, answer, response, qtype, options, knowledge_points
     }
 
 
+# Build the single-call authoring user message: instructions plus the source payload.
+#
+# Takes the same parameters as _source_payload. Returns one string: a fixed authoring
+# instruction block followed by the pretty-printed JSON source payload.
 def _user_text(question, answer, response, qtype, options, knowledge_points=None, images=None,
                include_transfer_practice=False, current_unit="", teaching_trajectory=None,
                shared_worked_example=""):
@@ -54,8 +78,17 @@ def _user_text(question, answer, response, qtype, options, knowledge_points=None
     )
 
 
+# Build a bounded client so a stalled request cannot consume the whole authoring run.
+#
+# Args:
+#   base_url: OpenAI-compatible endpoint URL, or None for the official API.
+#   api_key: API key, or None to let the SDK read OPENAI_API_KEY itself.
+#   phase: "high" (300s default timeout, FEEDBACK_HIGH_TIMEOUT_SECONDS) or any other
+#     value for the fast tier (180s default, FEEDBACK_FAST_TIMEOUT_SECONDS).
+#
+# Returns:
+#   An openai.OpenAI client with the phase timeout and FEEDBACK_MAX_RETRIES applied.
 def _openai_client(base_url, api_key, phase):
-    """Build a bounded client so a stalled request cannot consume the whole authoring run."""
     from openai import OpenAI
 
     timeout_name = "FEEDBACK_HIGH_TIMEOUT_SECONDS" if phase == "high" else "FEEDBACK_FAST_TIMEOUT_SECONDS"
@@ -68,6 +101,14 @@ def _openai_client(base_url, api_key, phase):
     return OpenAI(**client_args)
 
 
+# Build an OpenAI Responses-API content list: `text` followed by each labeled image.
+#
+# Args:
+#   text: The user message text.
+#   images: List of {"field", "label", "data_url"} dicts, or None for text only.
+#
+# Returns:
+#   List of input_text/input_image content blocks in Responses-API format.
 def _image_input_content(text, images):
     content = [{
         "type": "input_text",
@@ -84,6 +125,35 @@ def _image_input_content(text, images):
     return content
 
 
+# Make one strict-JSON-schema OpenAI Responses call (a paid API call) and parse the result.
+#
+# Retries up to 5 times on 429 rate limits (with growing waits printed to stderr), and once
+# more with a doubled token budget when a reasoning model spends the whole budget thinking
+# or truncates the JSON mid-string. When `background` is set, submits a background response
+# and polls it (FEEDBACK_BACKGROUND_POLL_SECONDS / FEEDBACK_BACKGROUND_TIMEOUT_SECONDS)
+# with progress lines on stderr.
+#
+# Args:
+#   client: An openai.OpenAI client (from _openai_client).
+#   model: Model id. Reasoning models (gpt-5/o1/o3/o4 prefixes) also get `effort`.
+#   instructions: System prompt.
+#   input_data: Responses-API `input` value (string or list of role/content messages).
+#   effort: Reasoning effort ("low"/"medium"/"high"), applied to reasoning models only.
+#   max_output_tokens: Initial output token budget (doubled once on empty/truncated text).
+#   schema_name: Name reported for the JSON schema and used in log lines.
+#   schema: Strict JSON schema the output must satisfy.
+#   background: Submit as a background response and poll instead of waiting inline.
+#   usage_stage: Optional stage config dict; token usage is accumulated onto its
+#     "_tokens" entry via _add_tokens.
+#
+# Returns:
+#   The parsed JSON object from the model's output text.
+#
+# Raises:
+#   TimeoutError: When a background response is still queued/in progress at the deadline.
+#   RuntimeError: When a background response ends in a failure status, or when both
+#     budget attempts produce no parseable output.
+#   openai.RateLimitError: When all five rate-limit retries are exhausted.
 def _strict_response_json(client, *, model, instructions, input_data, effort,
                           max_output_tokens, schema_name, schema, background=False,
                           usage_stage=None):
@@ -172,8 +242,11 @@ def _strict_response_json(client, *, model, instructions, input_data, effort,
     raise RuntimeError(f"{model} returned no usable {schema_name} output.")
 
 
+# Anthropic's tool grammar accepts a narrower JSON-Schema subset than OpenAI.
+#
+# Recursively removes maxItems (and any minItems other than 0/1) from the schema `node`
+# IN PLACE, descending into nested dicts and lists. Returns None.
 def _strip_unsupported_cardinality(node):
-    """Anthropic's tool grammar accepts a narrower JSON-Schema subset than OpenAI."""
     if isinstance(node, dict):
         if node.get("minItems") not in (None, 0, 1):
             node.pop("minItems")
@@ -185,9 +258,17 @@ def _strip_unsupported_cardinality(node):
             _strip_unsupported_cardinality(value)
 
 
+# Claude tool inputs are not strictly validated: nested objects/arrays sometimes arrive
+# as JSON-encoded strings. Re-parse them so downstream validators see real containers.
+#
+# Args:
+#   value: The tool-input value (any JSON type) to coerce.
+#   schema_node: The JSON-schema node describing `value`; non-dict nodes pass through.
+#
+# Returns:
+#   A new value with every string that the schema declares as object/array re-parsed
+#   (recursively). Strings that fail to parse are returned unchanged.
 def _coerce_to_schema(value, schema_node):
-    """Claude tool inputs are not strictly validated: nested objects/arrays sometimes arrive
-    as JSON-encoded strings. Re-parse them so downstream validators see real containers."""
     if not isinstance(schema_node, dict):
         return value
     if isinstance(value, str) and schema_node.get("type") in ("object", "array"):
@@ -211,8 +292,20 @@ _ANTHROPIC_NO_ADAPTIVE = set()
 _TOKEN_LOCK = threading.Lock()
 
 
+# Accumulate LLM token usage onto the stage config dict (threads share these dicts).
+#
+# Mutates `stage` in place under a process-wide lock, adding the counts to its
+# stage["_tokens"] = {"input": int, "output": int} entry (created on first use).
+#
+# Args:
+#   stage: A stage config dict {provider, model, base_url, api_key}; non-dict values
+#     are ignored silently.
+#   input_tokens: Input token count to add (None counts as 0).
+#   output_tokens: Output token count to add (None counts as 0).
+#
+# Returns:
+#   None.
 def _add_tokens(stage, input_tokens, output_tokens):
-    """Accumulate LLM token usage onto the stage config dict (threads share these dicts)."""
     if not isinstance(stage, dict):
         return
     with _TOKEN_LOCK:
@@ -221,8 +314,16 @@ def _add_tokens(stage, input_tokens, output_tokens):
         totals["output"] += int(output_tokens or 0)
 
 
+# Merge the accumulated usage of one or more distinct stage dicts for the UI.
+#
+# Args:
+#   *stages: Stage config dicts (deduplicated by identity, so passing the same dict
+#     twice — e.g. stage1 doubling as judge — counts it once). Non-dicts are skipped.
+#
+# Returns:
+#   {"input": int, "output": int, "total": int} summed across the stages' "_tokens"
+#   entries, or None when no tokens were recorded.
 def _stage_token_summary(*stages):
-    """Merge the accumulated usage of one or more distinct stage dicts for the UI."""
     seen, total_in, total_out = [], 0, 0
     for stage in stages:
         if not isinstance(stage, dict) or any(stage is s for s in seen):
@@ -241,18 +342,33 @@ _PARAM_FRAGMENT = re.compile(
 )
 
 
+# Extract name/value pairs from a leaked XML-style '<parameter name="x">…' fragment.
+#
+# Args:
+#   text: Suspected fragment string; non-strings or strings without '<parameter' yield {}.
+#
+# Returns:
+#   Dict of {parameter_name: stripped_value_text} for every fragment found.
 def _parse_param_fragment(text):
-    """Extract name/value pairs from a leaked XML-style '<parameter name="x">…' fragment."""
     if not isinstance(text, str) or "<parameter" not in text:
         return {}
     return {m.group(1): m.group(2).strip() for m in _PARAM_FRAGMENT.finditer(text)}
 
 
+# Claude (observed on sonnet-5) sometimes emits nested tool objects in a flattened
+# XML-parameter style: the child keys land at the TOP level of the tool input and the
+# parent key holds a broken '<parameter name="…">' fragment. All the data is present —
+# just in the wrong shape — so rebuild each object property from the strays.
+#
+# Args:
+#   data: The tool-input dict to repair; mutated in place. Non-dicts pass through.
+#   schema: The tool's JSON schema; its object-typed properties are the repair targets.
+#
+# Returns:
+#   The same `data` object, with each broken object property rebuilt from the parsed
+#   fragment plus any stray top-level keys that belong to it (and are not themselves
+#   legitimate top-level fields).
 def _repair_flattened_tool_input(data, schema):
-    """Claude (observed on sonnet-5) sometimes emits nested tool objects in a flattened
-    XML-parameter style: the child keys land at the TOP level of the tool input and the
-    parent key holds a broken '<parameter name="…">' fragment. All the data is present —
-    just in the wrong shape — so rebuild each object property from the strays."""
     if not isinstance(data, dict) or not isinstance(schema, dict):
         return data
     props = schema.get("properties", {})
@@ -272,9 +388,34 @@ def _repair_flattened_tool_input(data, schema):
     return data
 
 
+# Force a single Claude tool call whose input matches `schema`; return that input dict.
+#
+# Makes a paid Anthropic streaming call with a forced tool choice, accumulating token
+# usage onto `stage` via _add_tokens. Adaptive thinking is tried first; models that reject
+# it are remembered in _ANTHROPIC_NO_ADAPTIVE (process-global) and use standard mode. A
+# failing non-"high" effort is retried once at "high". Prints fallbacks to stderr.
+#
+# Args:
+#   stage: Stage config dict {provider, model, base_url, api_key}; model None falls back
+#     to ANTHROPIC_MODEL, missing key/URL fall back to the SDK environment defaults.
+#   system: System prompt.
+#   user_text: User message text.
+#   images: List of {"field", "label", "data_url"} images appended as labeled base64
+#     blocks, or None.
+#   schema: JSON schema for the tool input (a copy is stripped of unsupported
+#     cardinality keywords before use).
+#   schema_name: Tool name; also used in error and log messages.
+#   effort: Output effort tier; None defaults to "high".
+#   max_tokens: max_tokens for the Anthropic call.
+#
+# Returns:
+#   The tool-call input dict, coerced to the schema and repaired for flattened output.
+#
+# Raises:
+#   RuntimeError: When Claude answers without the forced tool call.
+#   anthropic.APIError: Propagated for unrecoverable API failures.
 def _anthropic_structured_json(stage, *, system, user_text, images, schema, schema_name,
                                effort, max_tokens):
-    """Force a single Claude tool call whose input matches `schema`; return that input dict."""
     import anthropic
     client_args = {}
     if stage.get("api_key"):
@@ -350,9 +491,30 @@ def _anthropic_structured_json(stage, *, system, user_text, images, schema, sche
         return _attempt("high")
 
 
+# Provider-agnostic strict-JSON call. `stage` = {provider, model, base_url, api_key}.
+#
+# Dispatches to _anthropic_structured_json when stage["provider"] == "anthropic", else to
+# the OpenAI Responses path. Either way this performs a paid LLM call and accumulates
+# token usage onto `stage`. Images are only forwarded in the "high" phase; the fast
+# section/visual workers run text-only. On the OpenAI path, "high"-phase calls against the
+# official endpoint (no base_url) use background polling to dodge request timeouts.
+#
+# Args:
+#   stage: Stage config dict {provider: "anthropic"|"openai", model, base_url, api_key};
+#     a None model falls back to ANTHROPIC_MODEL / MODEL.
+#   system: System prompt.
+#   user_text: User message text.
+#   images: Optional [{"field", "label", "data_url"}] source images.
+#   schema: Strict JSON schema for the output object.
+#   schema_name: Schema/tool name used in requests and log lines.
+#   effort: Reasoning effort tier ("low"/"medium"/"high").
+#   max_output_tokens: Output token budget.
+#   phase: "high" for the long reasoning stage, "fast" for section/visual workers.
+#
+# Returns:
+#   The parsed JSON object matching `schema`.
 def _structured_call(stage, *, system, user_text, images, schema, schema_name, effort,
                      max_output_tokens, phase):
-    """Provider-agnostic strict-JSON call. `stage` = {provider, model, base_url, api_key}."""
     if stage["provider"] == "anthropic":
         return _anthropic_structured_json(
             stage, system=system, user_text=user_text,

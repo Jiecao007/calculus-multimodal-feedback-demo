@@ -1,7 +1,16 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-// Lightweight full-screen overlay used to expand a feedback variant or show its diagnosis.
+/**
+ * Lightweight full-screen overlay used to expand a feedback variant or show its diagnosis.
+ * Closes on Escape or backdrop click, and locks body scroll while open.
+ *
+ * @param {object} props
+ * @param {string} props.title - Dialog header text.
+ * @param {() => void} props.onClose - Called on Escape, backdrop click, or the X button.
+ * @param {import('react').ReactNode} props.children - Dialog body content.
+ * @param {boolean} [props.wide=false] - Use the wider dialog (for the expanded player).
+ */
 export default function Modal({ title, onClose, children, wide = false }) {
   useEffect(() => {
     const onKey = (event) => {

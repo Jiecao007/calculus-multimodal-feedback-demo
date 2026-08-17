@@ -8,12 +8,15 @@ const MIN_AFTER_ALL_HINTS = 1; // 10 - 3*3 = 1
 let __mid = 0;
 const nextId = () => ++__mid;
 
+// Canonicalize a free-response answer for lenient matching: lowercase, unify minus signs,
+// and strip whitespace plus LaTeX wrappers ($, \, {, }).
 const normalizeAnswer = (value) => String(value ?? '')
   .trim()
   .toLowerCase()
   .replace(/[−–—]/g, '-')
   .replace(/[$\\{}\s]/g, '');
 
+// Build the tutor's initial greeting message for a question's chat history.
 const greetingFor = (problem) => {
   const skill = problem?.skill || 'this calculus skill';
   return {
@@ -27,8 +30,35 @@ const greetingFor = (problem) => {
 };
 
 /**
- * Manages per-question state: chat history, hint count, score, submission.
- * Plus aggregate totals across the whole session.
+ * Manage the tutoring session: per-question state (chat history, hints used, selected /
+ * typed answer, submission result) keyed by question id, plus aggregate totals across the
+ * whole session. Grading happens locally; chat replies and hints are fetched from the
+ * tutor API and appended to the active question's message list.
+ *
+ * @param {object} args
+ * @param {Array<object>} args.questions - Ordered question objects, each with a stable
+ *   `id` (plus type, options/answer, correctIndex, skill…).
+ * @returns {{
+ *   questionIndex: number,
+ *   currentQuestion: object,
+ *   state: {messages: Array<object>, hintsUsed: number, selectedIndex: ?number,
+ *           textAnswer: string, submitted: boolean, isCorrect: boolean,
+ *           earnedScore: number},
+ *   potentialScore: number,
+ *   isTyping: boolean,
+ *   hintLoading: ?number,
+ *   completedIds: Set<string>,
+ *   stats: {completed: number, total: number, totalScore: number, maxPossible: number},
+ *   goTo: (idx: number) => void,
+ *   selectOption: (idx: number) => void,
+ *   setTextAnswer: (value: string) => void,
+ *   submit: () => void,
+ *   reset: () => void,
+ *   sendMessage: (text: string) => Promise<void>,
+ *   requestHint: (level: number) => Promise<void>,
+ * }} State for the current question plus session-level stats and actions. `hintLoading`
+ *   is the hint level currently being fetched (1–3) or null; `potentialScore` is the
+ *   points still available after hint penalties.
  */
 export default function useTutorSession({ questions }) {
   const [questionIndex, setQuestionIndex] = useState(0);

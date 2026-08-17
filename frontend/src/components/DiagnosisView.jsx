@@ -11,6 +11,7 @@ const DIAGNOSIS_FIELDS = [
   ['inference_boundary', 'Inference boundary'],
 ];
 
+// Format milliseconds as '1.2s'; em dash when unknown.
 function secs(ms) {
   return ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`;
 }
@@ -19,15 +20,24 @@ function providerLabel(provider) {
   return provider === 'anthropic' ? 'Claude' : 'ChatGPT';
 }
 
+// '1.2k tokens (0.9k in / 0.3k out)' label, or null when the total is unknown.
 function tokDetail(tokens) {
   if (tokens?.total == null) return null;
   const fmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   return `${fmt(tokens.total)} tokens (${fmt(tokens.input)} in / ${fmt(tokens.output)} out)`;
 }
 
-// Renders the Stage 1 CORE_BLUEPRINT so you can see how the diagnosis was produced — the exact
-// reading, the decisive error, the teaching bridge, the planned sections/visual, and (for
-// Best-of-N) how many candidates ran and why the judge picked this one.
+/**
+ * Render the Stage 1 CORE_BLUEPRINT so you can see how the diagnosis was produced — the
+ * exact reading, the decisive error, the teaching bridge, the planned sections/visual, and
+ * (for Best-of-N) how many candidates ran and why the judge picked this one. Also shows
+ * per-stage timing, model, and token usage.
+ *
+ * @param {object} props
+ * @param {?object} props.meta - multiAgentMeta from the video-feedback response
+ *   ({stage1, stage2, blueprint, audio_ms, total_ms}, or {error}). Missing meta renders an
+ *   empty-state line; an error meta renders the error message.
+ */
 export default function DiagnosisView({ meta }) {
   if (!meta) return <p className="diagnosis-view__empty">No diagnosis metadata was returned.</p>;
   if (meta.error) return <p className="diagnosis-view__empty" style={{ color: '#dc2626' }}>Error: {meta.error}</p>;

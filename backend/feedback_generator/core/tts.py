@@ -15,12 +15,22 @@ from core.config import _env_number
 # 2. Large-model TTS
 # ======================================================================================
 
+# Strip markdown bold markers and surrounding whitespace so narration reads naturally.
 def _clean_for_tts(text):
     return re.sub(r"\*\*([^*]+)\*\*", r"\1", text).strip()
 
 
+# Wrap raw little-endian PCM16 (what Gemini TTS returns) into a WAV container.
+#
+# Args:
+#   pcm_bytes: Raw PCM sample bytes.
+#   rate: Sample rate in Hz (default 24000).
+#   channels: Channel count (default 1).
+#   sample_width: Bytes per sample (default 2 = 16-bit).
+#
+# Returns:
+#   Complete WAV file bytes (RIFF header + the unchanged PCM data).
 def _pcm_to_wav(pcm_bytes, rate=24000, channels=1, sample_width=2):
-    """Wrap raw little-endian PCM16 (what Gemini TTS returns) into a WAV container."""
     data_len = len(pcm_bytes)
     byte_rate = rate * channels * sample_width
     header = b"RIFF" + struct.pack("<I", 36 + data_len) + b"WAVE"
@@ -29,8 +39,19 @@ def _pcm_to_wav(pcm_bytes, rate=24000, channels=1, sample_width=2):
     return header + pcm_bytes
 
 
+# Keep speech credentials separate from the feedback-model endpoint when configured.
+#
+# Resolves the OpenAI speech credentials/model from the environment, preferring
+# OPENAI_TTS_API_KEY, then OPENAI_API_KEY, then the compatible-endpoint api_key/api_base
+# pair (whose default model is tts-1 rather than gpt-4o-mini-tts).
+#
+# Args:
+#   voice: Explicit voice name, or None to use OPENAI_TTS_VOICE / the model default
+#     ("marin" for gpt-4o-mini-tts, else "nova").
+#
+# Returns:
+#   (api_key, base_url, model, voice) — base_url is None for the official endpoint.
 def _openai_tts_settings(voice=None):
-    """Keep speech credentials separate from the feedback-model endpoint when configured."""
     dedicated_key = os.environ.get("OPENAI_TTS_API_KEY")
     if dedicated_key:
         api_key = dedicated_key
@@ -54,6 +75,14 @@ def _openai_tts_settings(voice=None):
     return api_key, base_url, model, selected_voice
 
 
+# Synthesize one narration clip with the OpenAI speech API (a paid API call).
+#
+# Args:
+#   text: Plain narration text to speak.
+#   voice: Voice name, or None for the environment/model default.
+#
+# Returns:
+#   ("audio/mpeg", mp3_bytes).
 def synthesize_openai(text, voice=None):
     from openai import OpenAI
 
@@ -77,6 +106,14 @@ def synthesize_openai(text, voice=None):
     return "audio/mpeg", resp.content
 
 
+# Synthesize one narration clip with Gemini TTS (a paid API call).
+#
+# Args:
+#   text: Plain narration text; a fixed tutor-voice style instruction is prepended.
+#   voice: Prebuilt Gemini voice name (default "Puck").
+#
+# Returns:
+#   ("audio/wav", wav_bytes) — Gemini's raw PCM wrapped in a WAV container.
 def synthesize_gemini(text, voice="Puck"):
     from google import genai
     from google.genai import types
@@ -97,6 +134,18 @@ def synthesize_gemini(text, voice="Puck"):
     return "audio/wav", _pcm_to_wav(pcm)
 
 
+# Dispatch one synthesis call to the chosen provider.
+#
+# Args:
+#   text: Plain narration text.
+#   provider: "openai" or "gemini".
+#   voice: Voice name, or None for the provider default.
+#
+# Returns:
+#   (mime_type, audio_bytes) from the provider.
+#
+# Raises:
+#   ValueError: When `provider` is neither "openai" nor "gemini".
 def synthesize(text, provider, voice):
     if provider == "openai":
         return synthesize_openai(text, voice)
@@ -105,6 +154,8 @@ def synthesize(text, provider, voice):
     raise ValueError(f"Unknown TTS provider: {provider}")
 
 
+# Choose the TTS provider from the environment: TTS_PROVIDER wins, then OpenAI-style
+# credentials, then Gemini credentials; returns "none" when no credentials exist.
 def pick_provider():
     p = os.environ.get("TTS_PROVIDER", "").lower()
     if p:
@@ -117,8 +168,21 @@ def pick_provider():
     return "none"
 
 
+# Synthesize narration audio for every step in parallel (paid TTS API calls).
+#
+# Runs up to TTS_MAX_WORKERS (default 4, capped at 8) provider calls concurrently and
+# prints per-clip progress to stderr. A failed clip is skipped, not fatal, so the player
+# falls back to browser TTS for that step.
+#
+# Args:
+#   steps: List of {"scene": str, "text": str} narration steps, in play order.
+#   provider: TTS provider id — "openai", "gemini", or "none" to skip synthesis.
+#   voice: Provider voice name, or None for the provider default.
+#
+# Returns:
+#   Dict mapping the step index (as a string, in narration order) to a base64 audio data
+#   URL. Empty when provider is "none" or every step is blank; failed steps are absent.
 def build_audio_map(steps, provider, voice):
-    """Return {str(index): data-uri} of narrated audio per step (empty if provider none)."""
     if provider == "none":
         print("  [tts] no provider — page will use browser TTS.", file=sys.stderr)
         return {}

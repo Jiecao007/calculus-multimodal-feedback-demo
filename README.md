@@ -29,6 +29,10 @@ a fallback, and that result is still composed and cached. Because Section 1 narr
 runtime, it uses the player's browser-TTS fallback; pre-generated later sections retain their
 embedded OpenAI audio.
 
+Coding conventions live in [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md); comment rules
+(every method documents its purpose, inputs, and output) live in
+[docs/COMMENT_RULES.md](docs/COMMENT_RULES.md).
+
 ## Project Structure
 
 The repo is split into two npm workspaces plus shared tooling at the root:

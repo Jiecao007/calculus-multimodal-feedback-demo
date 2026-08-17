@@ -22,6 +22,7 @@ const DIFFICULTY_BADGE = {
   hard: { label: 'Hard', className: 'pill pill-hard' },
 };
 
+// Row of source figures attached to a question or option; renders nothing without images.
 function SourceImages({ images, compact = false }) {
   if (!images?.length) return null;
   return (
@@ -35,6 +36,33 @@ function SourceImages({ images, compact = false }) {
   );
 }
 
+/**
+ * The main problem panel: breadcrumb/nav header, question stem, answer input (option list
+ * or free-response field), the post-submit feedback player or multi-agent comparison grid,
+ * and the score / submit / reset action row. Stateless — everything comes from the
+ * session hook via props.
+ *
+ * @param {object} props
+ * @param {?object} props.question - Current question; renders nothing when absent.
+ * @param {number} props.questionIndex - Zero-based index of the current question.
+ * @param {number} props.totalQuestions - Total question count, for the nav counter.
+ * @param {() => void} props.onPrev - Go to the previous question.
+ * @param {() => void} props.onNext - Go to the next question.
+ * @param {(idx: number) => void} props.onSelect - Choose a multiple-choice option.
+ * @param {(value: string) => void} props.onTextAnswer - Update the free-response draft.
+ * @param {() => void} props.onSubmit - Grade the current answer.
+ * @param {() => void} props.onReset - Clear this question's attempt.
+ * @param {?number} props.selectedIndex - Currently selected option index, if any.
+ * @param {string} props.textAnswer - Free-response draft text.
+ * @param {boolean} props.submitted - Whether the answer has been graded.
+ * @param {boolean} props.isCorrect - Grading result (meaningful once submitted).
+ * @param {number} props.earnedScore - Points earned on this question.
+ * @param {number} props.potentialScore - Points still available before submitting.
+ * @param {number} props.hintsUsed - Hints revealed (−3 pts each), shown in the score row.
+ * @param {boolean} props.completed - Whether this question is marked done.
+ * @param {?string} props.feedbackVersion - Feedback condition id; 'multi-agent-compare'
+ *   renders the comparison grid instead of a single player.
+ */
 export default function QuestionPanel({
   question,
   questionIndex,

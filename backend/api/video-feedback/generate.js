@@ -30,6 +30,8 @@ import {
 import { readCachedFeedback, writeCachedFeedback } from './cache.js';
 import { runPython } from './python.js';
 
+// JSON.stringify with <, >, &, and line separators escaped so the value is safe to
+// embed inside an inline <script> block.
 function jsonForInlineScript(value) {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -42,7 +44,16 @@ function jsonForInlineScript(value) {
 /**
  * Replace only Section 1 narration in the cached route player. This deliberately leaves
  * the original player DOM and left/right layout unchanged. The pre-generated route visual,
- * Sections 2-4, controls, and later audio are untouched.
+ * Sections 2-4, controls, and later audio are untouched. Injects a length-clamped copy of
+ * the diagnosis as an inline bootstrap script ahead of the player's script marker.
+ *
+ * @param {string} routeHtml - Complete pre-generated route-pack player HTML.
+ * @param {object} diagnosis - Open-response diagnosis; uses section1Headline,
+ *        section1Narration, evidenceQuote, productivePart, firstDecisiveIssue,
+ *        teachingBridge, and verdict.
+ * @returns {string} Player HTML with the adaptive Section 1 installed. Returns `routeHtml`
+ *          unchanged when either argument is falsy.
+ * @throws {Error} When the cached player lacks the script marker this composition targets.
  */
 export function composeAdaptiveFeedbackHtml(routeHtml, diagnosis) {
   if (!routeHtml || !diagnosis) return routeHtml;
@@ -78,12 +89,47 @@ export function composeAdaptiveFeedbackHtml(routeHtml, diagnosis) {
   return routeHtml.replace(scriptMarker, `${bootstrap}${scriptMarker}`);
 }
 
+/**
+ * Decide 'correct' vs 'incorrect' feedback for a response. The route's explicit
+ * feedbackMode wins, then its classifier verdict, then the local correctness check.
+ *
+ * @param {object} problem - Problem being answered.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @param {?object} [route] - Resolved open-response route with optional feedbackMode/verdict.
+ * @returns {string} 'correct' or 'incorrect'.
+ */
 export function feedbackModeFor(problem, selectedIndex, studentResponse, route) {
   if (route?.feedbackMode) return route.feedbackMode;
   if (route?.verdict) return route.verdict === 'correct' ? 'correct' : 'incorrect';
   return isCorrectResponse(problem, selectedIndex, studentResponse) ? 'correct' : 'incorrect';
 }
 
+/**
+ * Run the Python generator CLI to author a complete HTML feedback player. This is the paid
+ * path: the child process calls the configured LLM provider(s) and TTS. Temp files (output
+ * HTML, image manifest, reusable Version 1 HTML, multi-agent meta dump) are created and
+ * always cleaned up. As a fast path, a correct openai-five-section response reuses the
+ * cached Version 1 player without any model or TTS call.
+ *
+ * @param {object} options
+ * @param {object} options.problem - Problem being answered (question, options, images,
+ *        knowledge points).
+ * @param {number} options.selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [options.studentResponse] - Free-response text, if any.
+ * @param {string} options.feedbackMode - 'correct' or 'incorrect'; steers the player arc.
+ * @param {string} [options.feedbackVersion] - Normalized version (default
+ *        DEFAULT_FEEDBACK_VERSION); 'multi-agent' switches to the two-stage pipeline.
+ * @param {string} [options.cacheDirectory] - Version cache dir (only used to place the
+ *        worked-example cache for non-openai versions).
+ * @param {?object} [options.variant] - Multi-agent variant; normalized when the version is
+ *        'multi-agent', ignored otherwise.
+ * @returns {Promise<object>} Feedback record: {source, cached: false, designVersion,
+ *          feedbackMode, feedbackVersion, questionId, selectedIndex, studentResponse,
+ *          format: 'html', title, html, multiAgentMeta?}.
+ * @throws {Error} When the required provider API key(s) are missing, or the Python
+ *         generator fails (its stderr becomes the message).
+ */
 export async function generateBaseFeedback({
   problem,
   selectedIndex,
@@ -242,6 +288,24 @@ export async function generateBaseFeedback({
   }
 }
 
+/**
+ * Get the pre-generated route-pack player for a resolved open-response route: cached copy
+ * if present, else generate it from the route's representative example and write it to the
+ * cache. Routes without a cacheKey/example fall back to exact-response cache lookup and
+ * then direct generation (which is not cached here).
+ *
+ * @param {object} options
+ * @param {object} options.problem - Problem being answered.
+ * @param {number} options.selectedIndex - Chosen option index.
+ * @param {string} [options.studentResponse] - The student's actual free-response text.
+ * @param {?object} options.route - Resolved route ({cacheKey, example, category, ...}).
+ * @param {string} options.feedbackMode - 'correct' or 'incorrect'.
+ * @param {string} options.feedbackVersion - Normalized feedback version.
+ * @param {string} options.cacheDirectory - Cache directory for reads and writes.
+ * @returns {Promise<object>} Feedback record (cached route pack, cached exact entry, or a
+ *          freshly generated player).
+ * @throws {Error} When generation is needed and fails (see generateBaseFeedback).
+ */
 export async function routePackFor({
   problem, selectedIndex, studentResponse, route, feedbackMode,
   feedbackVersion, cacheDirectory,
@@ -284,6 +348,25 @@ export async function routePackFor({
   return generatedRoute;
 }
 
+/**
+ * Full open-response path: classify the response into a route (paid OpenAI call or local
+ * fallback), then serve the matching player. Depending on version this returns the static
+ * pre-generated route pack, a freshly generated five-section/multi-agent player, or the
+ * default route pack with an adaptive Section 1 composed in. Writes the result to the
+ * final-feedback cache except for multi-agent runs, which are never cached.
+ *
+ * @param {object} options
+ * @param {object} options.problem - Free-response problem being answered.
+ * @param {number} options.selectedIndex - Selected index (present for API symmetry).
+ * @param {string} [options.studentResponse] - The student's free-response text.
+ * @param {string} options.finalCacheKey - Cache key to write the final feedback under.
+ * @param {string} options.feedbackVersion - Normalized feedback version.
+ * @param {string} options.cacheDirectory - Cache directory for reads and writes.
+ * @param {?object} [options.variant] - Multi-agent variant (multi-agent version only).
+ * @returns {Promise<object>} Feedback record with route metadata (responseCategory,
+ *          diagnosisSource, routeCacheKey where applicable) and the final html.
+ * @throws {Error} When generation or adaptive composition fails.
+ */
 export async function generateAdaptiveOpenResponse({
   problem,
   selectedIndex,
@@ -371,6 +454,23 @@ export async function generateAdaptiveOpenResponse({
   return feedback;
 }
 
+/**
+ * Non-open-response path (multiple choice, plus multi-agent runs): decide the feedback
+ * mode locally, generate the player, and cache it under `cacheKey` — except multi-agent
+ * runs, which are tagged with their variant and never cached.
+ *
+ * @param {object} options
+ * @param {object} options.problem - Problem being answered.
+ * @param {number} options.selectedIndex - Chosen option index.
+ * @param {string} [options.studentResponse] - Free-response text, if any.
+ * @param {string} options.cacheKey - Cache key to write the generated feedback under.
+ * @param {string} options.feedbackVersion - Normalized feedback version.
+ * @param {string} options.cacheDirectory - Cache directory for the write.
+ * @param {?object} [options.variant] - Multi-agent variant (multi-agent version only).
+ * @returns {Promise<object>} Feedback record from generateBaseFeedback, with multi-agent
+ *          source/cacheRole/variant fields added when applicable.
+ * @throws {Error} When generation fails (see generateBaseFeedback).
+ */
 export async function generateLegacyFeedback({
   problem, selectedIndex, studentResponse, cacheKey, feedbackVersion, cacheDirectory, variant = null,
 }) {

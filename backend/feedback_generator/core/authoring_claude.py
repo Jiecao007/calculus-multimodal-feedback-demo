@@ -8,11 +8,31 @@ from core.schemas import CLAUDE_TOOL
 from core.llm import _user_text
 
 
+# Call Claude (Anthropic native API) to author the feedback spec.
+#
+# One paid Anthropic streaming call (adaptive thinking, high effort, 16k max tokens) with
+# a forced tool choice; labeled base64 images are appended to the user message.
+#
+# Args:
+#   question / answer / response / qtype / options: The item and student response.
+#   knowledge_points / include_transfer_practice / current_unit / teaching_trajectory:
+#     Optional source context, as in _source_payload.
+#   model: Anthropic model id, or None for ANTHROPIC_MODEL.
+#   api_key: API key, or None for the SDK environment default.
+#   base_url: Anthropic-compatible base URL, or None for the official endpoint.
+#   images: [{"field", "label", "data_url"}] source images, or None.
+#   shared_worked_example: Cached worked-example fragment, or "".
+#
+# Returns:
+#   The raw five-section spec dict from the forced tool call (normalized and validated by
+#   the caller).
+#
+# Raises:
+#   RuntimeError: When Claude answers without the feedback-spec tool call.
 def author_spec(question, answer, response, qtype, options, knowledge_points=None,
                 include_transfer_practice=False, current_unit="", teaching_trajectory=None,
                 model=None, api_key=None, base_url=None, images=None,
                 shared_worked_example=""):
-    """Call Claude (Anthropic native API) to author the feedback spec."""
     import anthropic
     client_args = {}
     if api_key:
@@ -39,6 +59,7 @@ def author_spec(question, answer, response, qtype, options, knowledge_points=Non
     # Keep the same fields, but leave multi-item cardinality enforcement to validate_spec.
     anthropic_tool = json.loads(json.dumps(CLAUDE_TOOL))
 
+    # Remove maxItems (and minItems beyond 0/1) from the schema copy in place, recursively.
     def strip_unsupported_cardinality(node):
         if isinstance(node, dict):
             if node.get("minItems") not in (None, 0, 1):

@@ -1,3 +1,4 @@
+// Serverless wrapper (CORS + method gate) around handleRetryFeedback for POST /api/retry-feedback.
 import { handleRetryFeedback } from './_handlers.js';
 
 export default async function handler(req, res) {

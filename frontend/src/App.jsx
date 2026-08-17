@@ -25,11 +25,17 @@ const FEEDBACK_VERSIONS = [
   },
 ];
 
+// Compact top-bar label ('Version 1' / 'Version 2' / 'Compare') for a feedback version id.
 function versionShortLabel(id) {
   if (id === 'multi-agent-compare') return 'Compare';
   return id === 'openai-five-section' ? 'Version 2' : 'Version 1';
 }
 
+/**
+ * Application shell: renders the top bar with session stats, the QuestionPanel wired to
+ * the tutor session hook, and the version-picker modal that gates the app until the user
+ * chooses a feedback study condition. Owns the chosen feedbackVersion. Takes no props.
+ */
 export default function App() {
   const [feedbackVersion, setFeedbackVersion] = useState(null);
   const questions = useMemo(() => {

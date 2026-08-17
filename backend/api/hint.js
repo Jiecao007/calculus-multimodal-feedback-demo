@@ -1,3 +1,4 @@
+// Serverless wrapper (CORS + method gate) around handleHint for POST /api/hint.
 import { handleHint } from './_handlers.js';
 
 export default async function handler(req, res) {

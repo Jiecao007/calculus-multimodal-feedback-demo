@@ -1,3 +1,4 @@
+// Serverless wrapper (CORS + method gate) around handleChat for POST /api/chat.
 import { handleChat } from './_handlers.js';
 
 export default async function handler(req, res) {

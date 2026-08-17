@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 
+// Project an option down to the plain-text fields safe to embed in the prompt.
 function safeOption(option) {
   return {
     label: option?.label || '',
@@ -9,6 +10,16 @@ function safeOption(option) {
   };
 }
 
+/**
+ * Canned guidance used when OpenAI is unavailable or errors. Two demo questions
+ * (id containing 'evaluate' or 'rewrite-fa') get hand-written copy; everything else gets
+ * generic guidance built from the problem's skill/topic and the option's explanation.
+ *
+ * @param {object} options
+ * @param {object} [options.problem] - Problem being answered.
+ * @param {number} [options.selectedIndex] - Chosen option index.
+ * @returns {{source: 'fallback', knowledgeNeeded: string, reasoningPath: string}}
+ */
 function fallbackFeedback({ problem, selectedIndex }) {
   const selected = problem?.type === 'free-response' ? problem?.freeResponseOption : problem?.options?.[selectedIndex];
   const isQuadraticEvaluation = problem?.id?.includes('evaluate');
@@ -28,6 +39,20 @@ function fallbackFeedback({ problem, selectedIndex }) {
   };
 }
 
+/**
+ * Produce guided instructional feedback (knowledge point + reasoning path, no final
+ * answer) for the student's selected option via a paid OpenAI JSON completion. Missing
+ * API key, request failure, or unparseable output all degrade to canned fallback copy
+ * rather than throwing.
+ *
+ * @param {object} body - Request body.
+ * @param {object} body.problem - Problem being answered (question, options, topic, skill).
+ * @param {number} body.selectedIndex - Chosen option index (ignored for free-response,
+ *        but must be non-null).
+ * @returns {Promise<{source: string, knowledgeNeeded: string, reasoningPath: string}>}
+ *          Guidance with source 'openai' or 'fallback'.
+ * @throws {Error} When problem or selectedIndex is missing.
+ */
 export async function handleGuidedFeedback({ problem, selectedIndex }) {
   if (!problem || selectedIndex == null) {
     throw new Error('Missing problem or selectedIndex');
@@ -95,6 +120,15 @@ export async function handleGuidedFeedback({ problem, selectedIndex }) {
   }
 }
 
+/**
+ * Serverless-style HTTP wrapper (CORS + method gate) around handleGuidedFeedback.
+ * POST body: {problem, selectedIndex}; responds with the guidance JSON, 405 on other
+ * methods, or 500 {error} on failure.
+ *
+ * @param {object} req - Request with `method` and parsed JSON `body`.
+ * @param {object} res - Response with setHeader/status/json/end.
+ * @returns {Promise<void>} Resolves once the response is sent.
+ */
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');

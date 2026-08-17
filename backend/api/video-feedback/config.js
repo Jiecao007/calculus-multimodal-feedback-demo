@@ -46,10 +46,24 @@ export const MULTIAGENT_OPENAI_STAGE2_MODEL =
 export const MULTIAGENT_ANTHROPIC_STAGE2_MODEL =
   process.env.MULTIAGENT_ANTHROPIC_STAGE2_MODEL || MULTIAGENT_ANTHROPIC_MODEL;
 
+/**
+ * Resolve the Stage 1 (diagnosis) model id for a multi-agent stage provider.
+ *
+ * @param {string} provider - 'anthropic' or anything else (treated as OpenAI).
+ * @returns {string} MULTIAGENT_ANTHROPIC_MODEL for 'anthropic', else MULTIAGENT_OPENAI_MODEL.
+ */
 export function multiAgentModelFor(provider) {
   return provider === 'anthropic' ? MULTIAGENT_ANTHROPIC_MODEL : MULTIAGENT_OPENAI_MODEL;
 }
 
+/**
+ * Resolve the Stage 2 (section rendering) model id for a multi-agent stage provider.
+ * Falls back to the Stage 1 model unless a *_STAGE2_MODEL env override is set.
+ *
+ * @param {string} provider - 'anthropic' or anything else (treated as OpenAI).
+ * @returns {string} MULTIAGENT_ANTHROPIC_STAGE2_MODEL for 'anthropic',
+ *          else MULTIAGENT_OPENAI_STAGE2_MODEL.
+ */
 export function multiAgentStage2ModelFor(provider) {
   return provider === 'anthropic' ? MULTIAGENT_ANTHROPIC_STAGE2_MODEL : MULTIAGENT_OPENAI_STAGE2_MODEL;
 }

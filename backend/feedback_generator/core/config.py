@@ -26,8 +26,22 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_TOTAL_IMAGE_BYTES = 12 * 1024 * 1024
 
 
+# Load the server-created image manifest without placing base64 data in argv.
+#
+# Args:
+#   images_json: Path to a JSON file containing a list of {field, label, data_url}
+#     entries, or None/"" to skip (returns []).
+#
+# Returns:
+#   List of validated {"field": str, "label": str, "data_url": str} dicts, where each
+#   data_url is a base64 image data URL (png/jpeg/webp/gif). Field is truncated to 120
+#   chars and label to 1000 chars.
+#
+# Raises:
+#   ValueError: If the manifest is not a list, an entry is missing field/label/data_url,
+#     the base64 payload is invalid, an image exceeds 4 MB, or all images together
+#     exceed 12 MB.
 def load_cli_images(images_json):
-    """Load the server-created image manifest without placing base64 data in argv."""
     if not images_json:
         return []
     raw = json.loads(Path(images_json).read_text(encoding="utf-8"))
@@ -57,6 +71,7 @@ def load_cli_images(images_json):
     return images
 
 
+# Read env var `name` as a number via `cast` (default float), falling back to `default`.
 def _env_number(name, default, cast=float):
     try:
         return cast(os.environ.get(name, default))
@@ -64,8 +79,15 @@ def _env_number(name, default, cast=float):
         return cast(default)
 
 
+# Tiny .env reader (tolerates spaces around '=' and quoted values).
+#
+# Args:
+#   path: Path to the .env file. Defaults to ".env" in the current directory.
+#
+# Returns:
+#   Dict of {key: value} pairs from the file, with surrounding quotes stripped from
+#   values. Returns {} when the file does not exist. Does NOT modify os.environ.
 def load_dotenv(path=".env"):
-    """Tiny .env reader (tolerates spaces around '=' and quoted values)."""
     p = Path(path)
     if not p.exists():
         return {}

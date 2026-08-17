@@ -31,11 +31,25 @@ app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
+// Parse an env-var style value as a positive integer, else return the fallback.
 function positiveInt(value, fallback) {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/**
+ * Build an Express middleware that rate-limits by client IP using in-memory
+ * fixed-window buckets. Sets X-RateLimit-Limit / X-RateLimit-Remaining on every
+ * response and starts an unref'd interval that evicts expired buckets, so state
+ * is per-process and resets on restart.
+ *
+ * @param {object} options
+ * @param {number} options.windowMs - Window length in milliseconds; also the cleanup cadence.
+ * @param {number} options.max - Requests allowed per IP per window before rejecting.
+ * @param {string} options.message - Error text returned in the 429 JSON body.
+ * @returns {import('express').RequestHandler} Middleware that calls next() while under
+ *          the limit and responds 429 {error: message} once the window's count exceeds max.
+ */
 function rateLimiter({ windowMs, max, message }) {
   const buckets = new Map();
   const cleanup = setInterval(() => {
@@ -76,6 +90,7 @@ const feedbackLimiter = rateLimiter({
 });
 app.use('/api', apiLimiter);
 
+// Socratic tutor chat. Body: {messages, problem, submission}; responds {content} or 500 {error}.
 app.post('/api/chat', async (req, res) => {
   try {
     const out = await handleChat(req.body);
@@ -86,6 +101,7 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
+// One progressive hint. Body: {problem, level}; responds {title, hint, level} or 500 {error}.
 app.post('/api/hint', async (req, res) => {
   try {
     const out = await handleHint(req.body);
@@ -96,6 +112,8 @@ app.post('/api/hint', async (req, res) => {
   }
 });
 
+// Guided feedback for a selected option. Body: {problem, selectedIndex};
+// responds {source, knowledgeNeeded, reasoningPath} or 500 {error}.
 app.post('/api/guided-feedback', async (req, res) => {
   try {
     const out = await handleGuidedFeedback(req.body);
@@ -106,6 +124,17 @@ app.post('/api/guided-feedback', async (req, res) => {
   }
 });
 
+/**
+ * Middleware for POST /api/video-feedback: apply the strict feedback rate limit only
+ * when the request would trigger fresh generation (cache miss). Cached responses — and
+ * requests whose cache preflight itself fails — pass through under the general API limit.
+ *
+ * @param {import('express').Request} req - Body is the video-feedback payload
+ *        ({problem, selectedIndex, studentResponse, feedbackVersion, variant}).
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ * @returns {Promise<void>} Resolves after delegating to next() or to feedbackLimiter.
+ */
 async function limitOnlyNewFeedbackGeneration(req, res, next) {
   try {
     if (!(await needsVideoFeedbackGeneration(req.body))) return next();
@@ -116,6 +145,9 @@ async function limitOnlyNewFeedbackGeneration(req, res, next) {
   return feedbackLimiter(req, res, next);
 }
 
+// Full HTML feedback player (cached or freshly generated via the Python pipeline).
+// Body: {problem, selectedIndex, studentResponse, feedbackVersion, variant};
+// responds the feedback record ({html, format, cached, ...}) or 500 {error}.
 app.post('/api/video-feedback', limitOnlyNewFeedbackGeneration, async (req, res) => {
   try {
     const out = await handleVideoFeedback(req.body);
@@ -126,6 +158,8 @@ app.post('/api/video-feedback', limitOnlyNewFeedbackGeneration, async (req, res)
   }
 });
 
+// Judge a retry attempt inside the feedback player. Body: retry payload (question context,
+// responses, stage); responds {generated, verdict, feedback} or 500 {error}.
 app.post('/api/retry-feedback', async (req, res) => {
   try {
     const out = await handleRetryFeedback(req.body);

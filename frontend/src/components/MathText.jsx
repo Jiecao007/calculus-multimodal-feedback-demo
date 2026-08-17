@@ -37,6 +37,8 @@ function isDisplayMath(latex) {
   return DISPLAY_ENVIRONMENT.test(latex);
 }
 
+// Return the math run starting exactly at pos, or null when there is none (or the run has
+// no LaTeX command / sub-sup indicator, i.e. it is probably prose).
 function tryMathRunAt(text, pos) {
   STICKY_RUN_RE.lastIndex = pos;
   const m = STICKY_RUN_RE.exec(text);
@@ -44,6 +46,14 @@ function tryMathRunAt(text, pos) {
   return null;
 }
 
+/**
+ * Split one line of mixed prose/LaTeX into render segments, honoring display environments,
+ * $$…$$ / \[…\] / $…$ delimiters, LaTeX "\\" breaks, and implicit bare-math runs.
+ *
+ * @param {string} text - One line of source text (no '\n' handling beyond literals).
+ * @returns {Array<{kind: 'math'|'text'|'br', body?: string, display?: boolean}>} Segments
+ *   in source order; 'math' segments carry the LaTeX body and a display-mode flag.
+ */
 function tokenize(text) {
   const segs = [];
   let i = 0;
@@ -131,6 +141,7 @@ function tokenize(text) {
   return segs;
 }
 
+// Render latex through KaTeX into a keyed span; falls back to a <code> literal on failure.
 function renderMath(latex, key, displayMode = false) {
   try {
     const html = katex.renderToString(latex, {
@@ -161,6 +172,16 @@ function isFullMathLine(line) {
     && (line.match(/\\[a-zA-Z]+/g) || []).length >= 2;
 }
 
+/**
+ * Render a mixed prose/LaTeX string as KaTeX spans (see the tokenizer notes above).
+ * Splits on newlines, hands fully-mathematical lines to KaTeX whole, and tokenizes the
+ * rest into math / text / break segments.
+ *
+ * @param {object} props
+ * @param {string} props.text - Source text; may mix $…$, $$…$$, bare LaTeX runs, "\\"
+ *   line breaks, and plain prose. Falsy renders an empty span.
+ * @param {string} [props.className] - Class for the wrapping span.
+ */
 export default function MathText({ text, className }) {
   const nodes = useMemo(() => {
     if (!text) return [];

@@ -3,6 +3,7 @@ import { BookOpenCheck, Route, Sparkles } from 'lucide-react';
 import MathText from './MathText';
 import { fetchGuidedFeedback } from '../api/guidedFeedback';
 
+// Canned per-question copy shown while loading and kept when the API is unavailable.
 function getFallback(question) {
   if (question?.id?.includes('rewrite-fa')) {
     return {
@@ -24,6 +25,17 @@ function getFallback(question) {
   };
 }
 
+/**
+ * "Knowledge needed / reasoning path" guided-feedback card shown after an answer is
+ * submitted. Owns the fetch from /api/guided-feedback (seeded with, and falling back to,
+ * canned per-question copy) and a toggle that reveals the full option explanation.
+ *
+ * @param {object} props
+ * @param {object} props.question - The problem being answered.
+ * @param {?number} props.selectedIndex - The chosen option index; null skips the fetch.
+ * @param {object} props.selectedOption - The chosen option; its `explanation` renders in
+ *   the "Reveal full explanation" section.
+ */
 export default function GuidedFeedback({ question, selectedIndex, selectedOption }) {
   const [feedback, setFeedback] = useState(() => getFallback(question));
   const [status, setStatus] = useState('idle');

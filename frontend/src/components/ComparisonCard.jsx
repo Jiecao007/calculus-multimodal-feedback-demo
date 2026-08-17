@@ -7,19 +7,35 @@ import FeedbackFrame from './FeedbackFrame';
 import Modal from './Modal';
 import DiagnosisView from './DiagnosisView';
 
+// Format milliseconds as '1.2s'; em dash when unknown.
 function secs(ms) {
   return ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`;
 }
 
+// Compact token-count label ('1.3k tok' / '820 tok'), or null when the total is unknown.
 function tok(tokens) {
   const total = tokens?.total;
   if (total == null) return null;
   return total >= 1000 ? `${(total / 1000).toFixed(1)}k tok` : `${total} tok`;
 }
 
-// One variant of the comparison grid: it owns its own fetch state, keeps an inline preview
-// playing, shows Stage 1 / Stage 2 timing, and offers Expand (full-screen) and Diagnosis
-// (the Stage 1 blueprint) modals.
+/**
+ * One variant of the comparison grid: it owns its own fetch state, keeps an inline preview
+ * playing, shows Stage 1 / Stage 2 timing, and offers Expand (full-screen) and Diagnosis
+ * (the Stage 1 blueprint) modals. Fetches only once armed; disarming resets it to idle.
+ *
+ * @param {object} props
+ * @param {object} props.question - The problem being answered.
+ * @param {number} props.selectedIndex - The student's chosen option index.
+ * @param {string} [props.studentResponse] - Free-response text, if any.
+ * @param {object} props.variant - Variant descriptor sent to the API
+ *   ({pattern, stage1Provider, stage2Provider, stage1N}).
+ * @param {string} props.patternLabel - Human label for the Stage 1 pattern.
+ * @param {string} props.stage1Label - Model label for Stage 1 (e.g. 'Claude').
+ * @param {string} props.stage2Label - Model label for Stage 2.
+ * @param {boolean} props.armed - Whether the card may fetch; false shows a Generate button.
+ * @param {() => void} props.onArm - Called when the user arms the card.
+ */
 export default function ComparisonCard({
   question,
   selectedIndex,

@@ -12,6 +12,7 @@ from core.validation import _disabled_graph, _disabled_widget
 # 3. Assemble the HTML
 # ======================================================================================
 
+# Render [{id, tag, html}] scenes into the template's stacked .scene div markup string.
 def _scenes_html(scenes):
     out = []
     for sc in scenes:
@@ -22,6 +23,7 @@ def _scenes_html(scenes):
     return "\n".join(out)
 
 
+# Sanitize `value` into a DOM-safe id (max 48 chars), or return `fallback` when empty.
 def _safe_dom_id(value, fallback):
     value = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(value)).strip("-")
     return value[:48] or fallback
@@ -34,8 +36,16 @@ _NON_CONCEPT_LABEL = re.compile(
 )
 
 
+# Choose a stable textbook concept when the model emits a diagnostic phrase.
+#
+# Args:
+#   knowledge_points: List of concept/skill strings (first item is the topic), or None.
+#
+# Returns:
+#   A canonical concept label (max 40 chars): a named concept when one is recognized,
+#   a broad topic ("Derivative", "Limit", …), or the singularized first knowledge point
+#   ("Calculus" when none exist).
 def _canonical_topic_label(knowledge_points):
-    """Choose a stable textbook concept when the model emits a diagnostic phrase."""
     points = [str(point).strip() for point in (knowledge_points or []) if str(point).strip()]
     topic = points[0] if points else ""
     skill = " ".join(points[1:])
@@ -78,8 +88,18 @@ def _canonical_topic_label(knowledge_points):
     return fallback[:40]
 
 
+# Keep concept chips curricular; item-specific diagnosis belongs in the popup body.
+#
+# Mutates spec["concepts"] in place: any label that is empty, longer than 40 chars, or
+# reads as a diagnostic phrase is replaced with the canonical topic label.
+#
+# Args:
+#   spec: The authored feedback spec carrying a "concepts" list.
+#   knowledge_points: Source knowledge points used to derive the fallback label.
+#
+# Returns:
+#   The same `spec`, normalized in place.
 def _normalize_key_concepts(spec, knowledge_points):
-    """Keep concept chips curricular; item-specific diagnosis belongs in the popup body."""
     fallback = _canonical_topic_label(knowledge_points)
     for concept in spec.get("concepts", []):
         label = re.sub(r"\s+", " ", str(concept.get("label", ""))).strip()
@@ -88,6 +108,14 @@ def _normalize_key_concepts(spec, knowledge_points):
     return spec
 
 
+# Render the key-concept chips plus their popup dialogs.
+#
+# Args:
+#   concepts: List of {id, label, title?, body_html, reveal_only?} concept dicts.
+#
+# Returns:
+#   HTML string with one chip button and one <dialog> per concept, or "" for no concepts.
+#   Labels/titles are escaped; body_html is trusted spec HTML inserted as-is.
 def _concepts_html(concepts):
     if not concepts:
         return ""
@@ -111,6 +139,13 @@ def _concepts_html(concepts):
     )
 
 
+# Render the hidden transfer-practice section for an enabled transfer config.
+#
+# Args:
+#   transfer: Transfer config dict; a falsy "enabled" returns "".
+#
+# Returns:
+#   HTML string for the hidden transfer section (question, answer entry, feedback area).
 def _transfer_html(transfer):
     if not transfer.get("enabled"):
         return ""
@@ -130,12 +165,20 @@ def _transfer_html(transfer):
     )
 
 
+# JSON-encode `value` for inline <script> embedding, escaping "</" against tag breakout.
 def _json_for_script(value):
     return json.dumps(value, ensure_ascii=False).replace("</", "<\\/")
 
 
+# Legacy correct-response renderer retained for cache migration reference.
+#
+# Args:
+#   spec: Correct-response spec with title, knowledge_title, knowledge_explanation_html,
+#     and a "transfer" config (question_html, accepted answers, feedback strings).
+#
+# Returns:
+#   A complete standalone HTML document string (knowledge panel + transfer checker).
 def _assemble_correct_feedback_legacy(spec):
-    """Legacy correct-response renderer retained for cache migration reference."""
     transfer = spec["transfer"]
     transfer_json = _json_for_script(transfer)
     title = html_lib.escape(spec.get("title", "Extend your understanding"))
@@ -240,8 +283,17 @@ def _assemble_correct_feedback_legacy(spec):
 </html>'''
 
 
+# Build congratulations plus one visually supported worked-example flow.
+#
+# Args:
+#   spec: Correct-response spec with congratulation, knowledge_component,
+#     worked_example_title, worked_example_prompt_html, worked_example_visual_html, and
+#     worked_steps ([{label, content_html, explanation}]). A congratulation that does not
+#     mention "congrat" is replaced with a fixed default.
+#
+# Returns:
+#   A complete standalone HTML document string with hover/focus-driven step highlighting.
 def assemble_correct_feedback(spec):
-    """Build congratulations plus one visually supported worked-example flow."""
     title = html_lib.escape(spec.get("title", "Extend your understanding"))
     congrats_text = spec.get("congratulation", "").strip()
     if "congrat" not in congrats_text.lower():
@@ -336,6 +388,15 @@ def assemble_correct_feedback(spec):
 </html>'''
 
 
+# Fill the four-section player template with the spec and audio map.
+#
+# Args:
+#   spec: Validated four-section spec (title, scenes, steps, graph, widget, retry,
+#     gateLastStep, optional _feedback_model). Concepts/transfer render empty here.
+#   audio: {step_index_str: audio_data_url} narration map from build_audio_map.
+#
+# Returns:
+#   The complete standalone player HTML string (not written to disk).
 def assemble(spec, audio):
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     steps = [{"scene": s["scene"], "text": s["text"]} for s in spec["steps"]]
@@ -361,8 +422,22 @@ def assemble(spec, audio):
     return html
 
 
+# Render a five-section flow from its provider-specific player template.
+#
+# Overrides each scene's tag with the fixed Explore/First retry/Learn/Second retry/Reveal
+# labels (on copies; `spec` is not mutated).
+#
+# Args:
+#   spec: Five-section spec (title, scenes s1-s5, steps, widget, retry1, retry2,
+#     student_response_text, optional _feedback_model).
+#   audio: {step_index_str: audio_data_url} narration map.
+#   flow_config: Player behavior flags embedded as FLOW_CONFIG (e.g. immediateCorrection,
+#     firstRetrySuccessMessage).
+#   template_path: Path to the provider-specific player template.
+#
+# Returns:
+#   The complete standalone player HTML string.
 def assemble_five_section(spec, audio, flow_config, template_path):
-    """Render a five-section flow from its provider-specific player template."""
     template = template_path.read_text(encoding="utf-8")
     scenes = [dict(scene) for scene in spec["scenes"]]
     fixed_tags = {
@@ -392,6 +467,8 @@ def assemble_five_section(spec, audio, flow_config, template_path):
     return html
 
 
+# Render the Claude five-section player (no immediate-correction gate) from `spec` and
+# `audio`; returns the standalone HTML string.
 def assemble_claude(spec, audio):
     return assemble_five_section(spec, audio, {
         "immediateCorrection": False,
@@ -399,8 +476,17 @@ def assemble_claude(spec, audio):
     }, CLAUDE_TEMPLATE_PATH)
 
 
+# Render Version 1's player with only the inserted immediate-correction gate.
+#
+# Args:
+#   spec: Derived OpenAI five-section spec (scenes s1-s5, steps, graph, widget, retry1 as
+#     the immediate checkpoint, retry2 as the inherited retry, question_context,
+#     student_response_text). Not mutated.
+#   audio: {step_index_str: audio_data_url} narration map.
+#
+# Returns:
+#   The complete standalone player HTML string.
 def assemble_openai_five_section(spec, audio):
-    """Render Version 1's player with only the inserted immediate-correction gate."""
     template = OPENAI_FIVE_SECTION_TEMPLATE_PATH.read_text(encoding="utf-8")
     repl = {
         "{{TITLE}}": spec.get("title", "Feedback"),
@@ -427,8 +513,19 @@ def assemble_openai_five_section(spec, audio):
     return html
 
 
+# Render correct-response reinforcement with the same left/right player as errors.
+#
+# Wraps the compact correct-response spec in a one-scene four-section player spec (visuals
+# disabled, reveal ungated) and delegates to assemble().
+#
+# Args:
+#   spec: Correct-response spec with congratulation, knowledge_component, display_html
+#     (given a default cue wrapper when it lacks one), narration, and title.
+#   audio: {"0": audio_data_url} narration map for the single scene.
+#
+# Returns:
+#   The complete standalone player HTML string.
 def assemble_correct_player(spec, audio):
-    """Render correct-response reinforcement with the same left/right player as errors."""
     congratulation = spec.get("congratulation", "").strip()
     if "congrat" not in congratulation.lower():
         congratulation = "Congratulations—you answered correctly."

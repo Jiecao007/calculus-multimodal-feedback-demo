@@ -8,9 +8,17 @@ import sys
 from core.worked_example import _extract_worked_example_fragment
 
 
+# Insert the mandatory S2 transition sentence before the sentence that introduces the
+# worked example; returns '' when no safe insertion point exists.
+#
+# Args:
+#   narration: The S2 narration text to repair.
+#
+# Returns:
+#   The narration with "Let's look at a new example." inserted before the first
+#   non-leading sentence containing an example cue word, or "" when the narration has
+#   fewer than two sentences or no cue sentence.
 def _insert_new_example_phrase(narration):
-    """Insert the mandatory S2 transition sentence before the sentence that introduces the
-    worked example; returns '' when no safe insertion point exists."""
     sentences = re.split(r"(?<=[.!?])\s+", narration.strip())
     if len(sentences) < 2:
         return ""
@@ -23,6 +31,25 @@ def _insert_new_example_phrase(narration):
     return ""
 
 
+# Validate and normalize a Stage 1 core blueprint before the fast workers consume it.
+#
+# Beyond checking, this MUTATES `core` in place: it fills a missing title, prefixes the
+# canonical retry-feedback verdicts (via normalize_retry_feedback), forces the fixed S3
+# narration opener, and mechanically inserts the mandatory S2 transition sentence when a
+# safe insertion point exists.
+#
+# Args:
+#   core: Blueprint dict with scenes (s1-s4, each with narration), visual_plan, retry,
+#     retry_question, reveal_answer, concepts, and title.
+#
+# Returns:
+#   The same `core` dict, normalized.
+#
+# Raises:
+#   ValueError: When scenes/visual_plan/retry are malformed, the visual is assigned to
+#     the wrong scene or role, required diagnostic fields are missing, concepts are
+#     not 1-3 labeled objects, or the S2 narration lacks the mandatory transition
+#     sentence / minimum length after repair.
 def _validate_core_blueprint(core):
     if not isinstance(core, dict):
         raise ValueError("The core blueprint must be a JSON object.")
@@ -103,6 +130,7 @@ def _validate_core_blueprint(core):
     return core
 
 
+# Return the disabled-graph config dict expected by the player template.
 def _disabled_graph():
     return {
         "enabled": False, "scene": "", "fn": "1", "xLabel": "x",
@@ -113,10 +141,12 @@ def _disabled_graph():
     }
 
 
+# Return the disabled-widget config dict expected by the player template.
 def _disabled_widget():
     return {"enabled": False, "scene": "", "js": ""}
 
 
+# Return the disabled-transfer config dict expected by the player template.
 def _disabled_transfer():
     return {
         "enabled": False, "question_html": "", "answer_kind": "text",
@@ -126,6 +156,24 @@ def _disabled_transfer():
     }
 
 
+# Merge the fast-worker presentation with the core blueprint's plan into player shape.
+#
+# Replaces the visual-hosting scene's HTML with the fixed graphMount/widgetMount
+# placeholder, enables exactly the planned engine (pointing it at the planned scene), and
+# substitutes the disabled default for the other engine.
+#
+# Args:
+#   core: Validated core blueprint; its scenes (id/tag) and visual_plan {scene, engine}
+#     are authoritative.
+#   presentation: Fast-worker output with scenes ([{id, html}] for s1-s4) and a graph
+#     or widget config.
+#
+# Returns:
+#   {"scenes": [{id, tag, html}], "graph": dict, "widget": dict} ready for assembly.
+#
+# Raises:
+#   ValueError: When the rendered scenes are not exactly s1-s4, a non-visual scene is
+#     empty, the graph lacks a function, or the widget lacks JavaScript.
 def _normalize_presentation(core, presentation):
     rendered = presentation.get("scenes", [])
     by_id = {scene.get("id"): scene for scene in rendered}
@@ -165,6 +213,19 @@ def _normalize_presentation(core, presentation):
     return {"scenes": scenes, "graph": graph, "widget": widget}
 
 
+# Validate the optional transfer-practice item, or return the disabled default.
+#
+# Args:
+#   transfer: Fast-worker transfer dict (question_html, canonical_answer, feedback…).
+#   requested: Whether transfer practice was requested; falsy returns the disabled
+#     config immediately.
+#
+# Returns:
+#   A copy of `transfer` with enabled=True, or the disabled-transfer default.
+#
+# Raises:
+#   ValueError: When the question or canonical answer is empty, or correct_feedback
+#     does not begin with "You got it".
 def _validate_transfer(transfer, requested):
     if not requested:
         return _disabled_transfer()
@@ -179,13 +240,26 @@ def _validate_transfer(transfer, requested):
     return transfer
 
 
+# Return the lowercase visible words of an HTML string, tags stripped.
 def _visible_words(value):
     plain = html_lib.unescape(re.sub(r"<[^>]+>", " ", str(value))).lower()
     return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", plain)
 
 
+# Reject Section 2 cues that re-ask the already-visible question.
+#
+# Args:
+#   immediate: Immediate-correction dict; only its "prompt_html" is inspected.
+#   question: The original question stem, used to measure token overlap with the cue.
+#
+# Returns:
+#   The unchanged `immediate` dict when the cue passes.
+#
+# Raises:
+#   ValueError: When the cue is empty, recreates the original question or a new blank,
+#     fails to invite a retry with revised reasoning, or overlaps the question's
+#     wording too heavily (>55% of its content tokens).
 def validate_immediate_correction_cue(immediate, question):
-    """Reject Section 2 cues that re-ask the already-visible question."""
     prompt_html = str(immediate.get("prompt_html", "")).strip()
     prompt_text = " ".join(_visible_words(prompt_html))
     if not prompt_text:
@@ -216,8 +290,26 @@ def validate_immediate_correction_cue(immediate, question):
     return immediate
 
 
+# Reject incomplete model output before it becomes a broken learning page.
+#
+# Enforces the four-section contract: matched scenes/steps s1-s4, exactly one enabled
+# visual engine pointing at an existing (non-s2) scene, per-scene timed cue targets, the
+# gated reveal, the S2 general-rule + worked-example markup (including the cache markers),
+# the fixed S2/S3 narration phrases, 1-3 well-formed key concepts, and complete Section 3
+# retry data with the canonical verdict prefixes.
+#
+# Args:
+#   spec: The authored four-section feedback spec (scenes, steps, graph, widget,
+#     concepts, retry, gateLastStep). Not mutated.
+#   include_transfer_practice: Accepted for signature compatibility; unused.
+#
+# Returns:
+#   The unchanged `spec` when every check passes.
+#
+# Raises:
+#   ValueError: Describing the first violated contract; these messages are fed back to
+#     the model on retry.
 def validate_spec(spec, include_transfer_practice=None):
-    """Reject incomplete model output before it becomes a broken learning page."""
     scenes = spec.get("scenes", [])
     steps = spec.get("steps", [])
     if len(scenes) < 4 or len(steps) < 4 or len(scenes) != len(steps):
@@ -318,8 +410,15 @@ def validate_spec(spec, include_transfer_practice=None):
     return spec
 
 
+# Recognize the intended first-retry reflection without relying on one word order.
+#
+# Args:
+#   value: Narration/prompt text (HTML allowed; tags are stripped).
+#
+# Returns:
+#   True when the text both asks for a reason (why/explain/reason) and identifies a
+#   mismatch (wrong/incorrect/cannot/…), else False.
 def _claude_asks_why_wrong(value):
-    """Recognize the intended first-retry reflection without relying on one word order."""
     plain = html_lib.unescape(re.sub(r"<[^>]+>", " ", str(value))).lower()
     asks_for_reason = bool(re.search(r"\b(?:why|explain|reason)\b", plain))
     identifies_mismatch = bool(re.search(
@@ -329,8 +428,25 @@ def _claude_asks_why_wrong(value):
     return asks_for_reason and identifies_mismatch
 
 
+# Strict optional audit for prompt tuning; ordinary generation does not depend on it.
+#
+# Checks the full Claude five-section pedagogical contract: scene/step order, exact
+# student-response fidelity, shared player atoms and cue counts per scene, visible-text
+# and narration word limits, widget requirements, answer-leak detection before Section 5,
+# and the retry1/retry2 verdict metadata.
+#
+# Args:
+#   spec: The Claude-authored five-section spec. Not mutated.
+#   student_response: The exact response text the spec must preserve.
+#   correct_answer: The correct answer, used only for answer-leak detection.
+#
+# Returns:
+#   The unchanged `spec` when every check passes.
+#
+# Raises:
+#   ValueError: Describing the first violated quality rule. validate_claude_spec
+#     downgrades these to stderr warnings unless CLAUDE_STRICT_VALIDATION is set.
 def _validate_claude_quality_contract(spec, student_response, correct_answer=""):
-    """Strict optional audit for prompt tuning; ordinary generation does not depend on it."""
     if spec.get("flow_version") != "claude_two_retry_v1":
         raise ValueError("Claude feedback must use flow_version claude_two_retry_v1.")
     scenes = spec.get("scenes", [])
@@ -578,8 +694,24 @@ def _validate_claude_quality_contract(spec, student_response, correct_answer="")
     return spec
 
 
+# Require a runnable five-section page; report pedagogical deviations as warnings.
+#
+# Hard checks: flow_version, scenes/steps s1-s5 in order, exact student_response_text,
+# script/handler-free authored HTML, retry grading data, and worked-example markers in S3.
+# The stricter quality contract runs afterwards; its failures raise only when the
+# CLAUDE_STRICT_VALIDATION env var is truthy, otherwise they print warnings to stderr.
+#
+# Args:
+#   spec: The Claude-authored five-section spec. Not mutated.
+#   student_response: The exact response text the spec must preserve.
+#   correct_answer: The correct answer, forwarded to the quality contract's leak check.
+#
+# Returns:
+#   The unchanged `spec` when the hard checks pass.
+#
+# Raises:
+#   ValueError: When any hard check fails (or a quality check fails in strict mode).
 def validate_claude_spec(spec, student_response, correct_answer=""):
-    """Require a runnable five-section page; report pedagogical deviations as warnings."""
     scenes = spec.get("scenes", [])
     steps = spec.get("steps", [])
     expected_ids = ["s1", "s2", "s3", "s4", "s5"]
@@ -620,8 +752,18 @@ def validate_claude_spec(spec, student_response, correct_answer=""):
     return spec
 
 
+# Make the Section 3 verdict immediately unambiguous before any explanation.
+#
+# Mutates spec["retry"] in place: prefixes correct/partial/incorrect feedback with the
+# canonical "Correct." / "Partly correct." / "Not quite." openers when missing, and
+# appends "Try again." to non-question wrong-answer feedback that lacks it.
+#
+# Args:
+#   spec: Any spec (or core blueprint) dict carrying a "retry" object.
+#
+# Returns:
+#   The same `spec`, normalized in place.
 def normalize_retry_feedback(spec):
-    """Make the Section 3 verdict immediately unambiguous before any explanation."""
     retry = spec.get("retry", {})
     prefixes = {
         "correct_feedback": "Correct.",
@@ -644,8 +786,18 @@ def normalize_retry_feedback(spec):
     return spec
 
 
+# Normalize private grading metadata without rewriting Claude's visible sections.
+#
+# Mutates `spec` in place: forces retry1's feedback strings to the canonical
+# "Correct."/"Incorrect." verdict labels and prefixes retry2's feedback with
+# "Correct." / "Incorrect." when missing.
+#
+# Args:
+#   spec: The Claude five-section spec carrying "retry1" and "retry2" objects.
+#
+# Returns:
+#   The same `spec`, normalized in place.
 def normalize_claude_feedback(spec):
-    """Normalize private grading metadata without rewriting Claude's visible sections."""
     # These fields keep the generated spec valid and provide grading context only. The player
     # never displays them when a learner submits a retry; /api/retry-feedback must respond first.
     retry1 = spec.get("retry1", {})
@@ -663,8 +815,18 @@ def normalize_claude_feedback(spec):
     return spec
 
 
+# Repair two common Claude rendering slips before enforcing the shared player contract.
+#
+# Mutates `spec` in place: rewrites nested rule-frac spans in scenes s2-s5 into the
+# shared frac atom, removes path-erasing `d=''; continue` branches from the widget js,
+# and grows the widget viewBox height when it leaves no room for labels below BAND.
+#
+# Args:
+#   spec: The Claude five-section spec (scenes + widget).
+#
+# Returns:
+#   The same `spec`, repaired in place.
 def normalize_claude_scene_atoms(spec):
-    """Repair two common Claude rendering slips before enforcing the shared player contract."""
     nested_rule_fraction = re.compile(
         r'<span\s+class=(["\'])rule-frac\1>\s*'
         r'<span>(.*?)</span>\s*<span>(.*?)</span>\s*</span>',
@@ -716,8 +878,24 @@ def normalize_claude_scene_atoms(spec):
     return spec
 
 
+# Validate the inserted checkpoint without imposing a second content-design contract.
+#
+# Checks that Version 2 keeps the Version 1 inheritance intact: flow_version, scenes and
+# steps s1-s5 in order, the exact learner response, exactly one visual engine on an
+# existing scene, script-free content, retry1/retry2 grading data, the Section 2
+# retry-with-reasoning checkpoint markup, the S3 worked-example markers and transition
+# phrase, and the gated reveal.
+#
+# Args:
+#   spec: The derived OpenAI five-section spec. Not mutated.
+#   student_response: The exact response text the spec must preserve.
+#
+# Returns:
+#   The unchanged `spec` when every check passes.
+#
+# Raises:
+#   ValueError: Describing the first violated contract.
 def validate_openai_five_section_spec(spec, student_response):
-    """Validate the inserted checkpoint without imposing a second content-design contract."""
     expected = ["s1", "s2", "s3", "s4", "s5"]
     scenes = spec.get("scenes", [])
     steps = spec.get("steps", [])

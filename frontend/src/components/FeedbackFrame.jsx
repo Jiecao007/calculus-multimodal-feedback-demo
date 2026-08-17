@@ -1,7 +1,15 @@
-// The sandboxed feedback-player iframe, shared by the single player, the comparison card
-// preview, and the expand modal. `autoGrow` sizes the iframe to its content (used full-width);
-// the inline card preview turns it off and uses a fixed viewport height instead.
+/**
+ * The sandboxed feedback-player iframe, shared by the single player, the comparison card
+ * preview, and the expand modal.
+ *
+ * @param {object} props
+ * @param {string} props.html - Complete player document, injected via srcDoc.
+ * @param {boolean} [props.autoGrow=true] - Size the iframe to its content (used
+ *   full-width); the inline card preview turns it off and uses a fixed viewport height.
+ * @param {string} [props.className=''] - Extra class(es) appended to the iframe.
+ */
 export default function FeedbackFrame({ html, autoGrow = true, className = '' }) {
+  // Track the loaded document's height (min 720px) so the iframe never scrolls internally.
   function syncIframeHeight(event) {
     const iframe = event.currentTarget;
     const doc = iframe.contentDocument;

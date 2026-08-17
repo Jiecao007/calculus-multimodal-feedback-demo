@@ -67,9 +67,17 @@ catch (e) { console.error(String(e)); process.exit(1); }
 """
 
 
+# Check the widget js by compiling and running it in a Node DOM stub (see _WIDGET_JS_CHECK).
+#
+# Spawns a `node -e` subprocess (15s timeout) feeding `js` on stdin.
+#
+# Args:
+#   js: The widget JavaScript source.
+#
+# Returns:
+#   The compile- or runtime-error text for the widget js, or '' when it runs cleanly
+#   (or Node is unavailable, the js is blank, or the subprocess itself fails/times out).
 def _widget_js_syntax_error(js):
-    """Returns the compile- or runtime-error text for the widget js, or '' when it runs
-    cleanly (or Node is unavailable)."""
     node = shutil.which("node")
     if not node or not str(js).strip():
         return ""
@@ -115,9 +123,25 @@ _WIDGET_CUE_REPAIR_JS = r"""
 """
 
 
+# Stage 1 (single strong call): provider-agnostic CORE_BLUEPRINT_SCHEMA blueprint.
+#
+# Makes up to three paid high-effort structured calls, feeding every validator rejection
+# seen so far back into the retry prompt (progress on stderr).
+#
+# Args:
+#   stage: Stage config dict {provider, model, base_url, api_key}; token usage
+#     accumulates onto it.
+#   question / answer / response / qtype / options / knowledge_points / images /
+#     current_unit / teaching_trajectory / shared_worked_example: Item and source
+#     context, as in _source_payload.
+#
+# Returns:
+#   The validated (and normalized in place) core blueprint dict.
+#
+# Raises:
+#   ValueError: The last validator rejection when all three attempts fail.
 def plan_core(stage, question, answer, response, qtype, options, knowledge_points=None,
               images=None, current_unit="", teaching_trajectory=None, shared_worked_example=""):
-    """Stage 1 (single strong call): provider-agnostic CORE_BLUEPRINT_SCHEMA blueprint."""
     payload = _source_payload(
         question, answer, response, qtype, options, knowledge_points, images,
         False, current_unit, teaching_trajectory, shared_worked_example,
@@ -154,9 +178,18 @@ def plan_core(stage, question, answer, response, qtype, options, knowledge_point
     raise errors[-1]
 
 
+# Pick the strongest blueprint among N candidates with one judge call (a paid LLM call).
+#
+# Args:
+#   stage: Judge stage config dict {provider, model, base_url, api_key}.
+#   candidates: List of validated blueprint dicts to choose between.
+#   Remaining arguments: item/source context included so the judge sees the source data.
+#
+# Returns:
+#   (index, reason): the winning candidate's zero-based index (an out-of-range or
+#   non-integer verdict falls back to 0) and the judge's stated reason.
 def _judge_blueprints(stage, candidates, question, answer, response, qtype, options,
                       knowledge_points=None, current_unit="", teaching_trajectory=None):
-    """Pick the strongest blueprint among N candidates; returns its zero-based index."""
     source = _source_payload(
         question, answer, response, qtype, options, knowledge_points, None,
         False, current_unit, teaching_trajectory,
@@ -182,10 +215,26 @@ def _judge_blueprints(stage, candidates, question, answer, response, qtype, opti
     return index, reason
 
 
+# Stage 1 (Best-of-N + Judge): N parallel blueprints, one judge selects the best.
+#
+# Runs max(2, n) plan_core generators concurrently (each may retry internally); failed
+# generators are logged and skipped, and the judge is only consulted when two or more
+# candidates survive. Many paid LLM calls.
+#
+# Args:
+#   stage: Generator stage config dict {provider, model, base_url, api_key}.
+#   judge_stage: Judge stage config dict (may be the same dict as `stage`).
+#   n: Requested generator count (coerced to an int, minimum 2, default 3).
+#   Remaining arguments: item/source context forwarded to plan_core.
+#
+# Returns:
+#   (blueprint, {"candidates": int, "judge_reason": str | None}).
+#
+# Raises:
+#   RuntimeError: When every generator fails.
 def plan_core_best_of_n(stage, judge_stage, n, question, answer, response, qtype, options,
                         knowledge_points=None, images=None, current_unit="",
                         teaching_trajectory=None, shared_worked_example=""):
-    """Stage 1 (Best-of-N + Judge): N parallel blueprints, one judge selects the best."""
     count = max(2, int(n or 3))
     print(f"  [multiagent] Stage 1 Best-of-{count} on {stage['provider']} "
           f"({stage['model'] or (ANTHROPIC_MODEL if stage['provider'] == 'anthropic' else MODEL)})…",
@@ -215,8 +264,25 @@ def plan_core_best_of_n(stage, judge_stage, n, question, answer, response, qtype
     return candidates[best], {"candidates": len(candidates), "judge_reason": reason}
 
 
+# One Stage 2 section agent: render the inner HTML for a single scene.
+#
+# Makes one or two paid structured calls (a rejected low-effort draft is retried once at
+# high effort with the violations quoted); a still-failing draft passes through for the
+# final validator to judge. Mirrors validate_spec's per-scene cue/worked-example checks.
+#
+# Args:
+#   stage: Stage 2 config dict {provider, model, base_url, api_key}.
+#   scene_id: Target scene id ("s1".."s4").
+#   core: The validated core blueprint (scene plans, visual_plan, source_facts, …).
+#   visual_scene: Scene id that hosts the interactive visual (relaxes its cue checks).
+#   engine: "graph" or "widget" — forwarded only to the visual-hosting scene.
+#
+# Returns:
+#   {"id": scene_id, "tag": str, "html": str} for assembly.
+#
+# Raises:
+#   ValueError: When the blueprint has no plan for `scene_id`.
 def author_section(stage, scene_id, core, visual_scene, engine):
-    """One Stage 2 section agent: render the inner HTML for a single scene."""
     planned = next((scene for scene in core["scenes"] if scene["id"] == scene_id), None)
     if planned is None:
         raise ValueError(f"Blueprint is missing planned scene {scene_id}.")
@@ -303,8 +369,23 @@ def author_section(stage, scene_id, core, visual_scene, engine):
     return {"id": scene_id, "tag": tag, "html": section.get("html", "")}
 
 
+# One Stage 2 visual worker: implement the single planned graph or widget.
+#
+# Makes one or two paid structured calls (low effort, then high effort with the quoted
+# violations); widget js is smoke-run in a Node stub via _widget_js_syntax_error. When the
+# retry still violates, deterministic cue targets are appended to the widget js, and when
+# a planned widget arrives with no js at all a minimal labeled widget is synthesized so
+# assembly can complete. Progress and fallbacks are printed to stderr.
+#
+# Args:
+#   stage: Stage 2 config dict {provider, model, base_url, api_key}.
+#   core: The validated core blueprint (visual_plan, source_facts, title).
+#   source: The _source_payload dict for the item.
+#
+# Returns:
+#   {"graph": dict, "widget": dict} — engine configs as returned (or repaired), before
+#   _normalize_presentation enforces the planned engine/scene.
 def author_visual(stage, core, source):
-    """One Stage 2 visual worker: implement the single planned graph or widget."""
     payload = {
         "visual_plan": core["visual_plan"],
         "source_facts": core.get("source_facts", []),
@@ -395,13 +476,39 @@ def author_visual(stage, core, source):
     return {"graph": graph, "widget": widget}
 
 
+# Stage 1 diagnosis (single or Best-of-N) then a parallel four-agent Stage 2 fan-out.
+#
+# Runs the four section agents, the visual worker, and (optionally) TTS concurrently, then
+# normalizes, assembles, and validates the spec. Many paid LLM API calls; timing and
+# progress go to stderr. The returned spec carries a "_multiagent_meta" key (pattern,
+# per-stage provider/model/ms/tokens, and the Stage 1 blueprint) for the comparison UI.
+#
+# Args:
+#   question / answer / response / qtype / options: The item and student response.
+#   stage1: Stage 1 config dict {provider, model, base_url, api_key} (keyword-only, as
+#     are all following arguments).
+#   stage2: Stage 2 config dict, same shape.
+#   judge: Best-of-N judge config dict, same shape; unused for pattern "single".
+#   pattern: "single" (default) or "best-of-n".
+#   stage1_n: Best-of-N generator count (default 3; minimum 2 applies).
+#   knowledge_points / images / include_transfer_practice / current_unit /
+#     teaching_trajectory / shared_worked_example: Optional source context.
+#   parallel_tts_provider: TTS provider for concurrent narration synthesis, or None.
+#   parallel_tts_voice: Voice for the parallel TTS, or None for the default.
+#
+# Returns:
+#   The validated four-section spec (with _multiagent_meta), or (spec, audio_map) when
+#   parallel_tts_provider is not None.
+#
+# Raises:
+#   ValueError: When the assembled spec fails validation.
+#   RuntimeError: When every Best-of-N generator fails.
 def author_spec_multiagent(question, answer, response, qtype, options, *,
                            stage1, stage2, judge, pattern="single", stage1_n=3,
                            knowledge_points=None, images=None, include_transfer_practice=False,
                            current_unit="", teaching_trajectory=None,
                            parallel_tts_provider=None, parallel_tts_voice=None,
                            shared_worked_example=""):
-    """Stage 1 diagnosis (single or Best-of-N) then a parallel four-agent Stage 2 fan-out."""
     def _model_of(stage):
         return stage["model"] or (ANTHROPIC_MODEL if stage["provider"] == "anthropic" else MODEL)
 

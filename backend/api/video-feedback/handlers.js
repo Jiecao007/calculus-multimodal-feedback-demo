@@ -27,6 +27,24 @@ import {
   generateLegacyFeedback,
 } from './generate.js';
 
+/**
+ * Main feedback entry used by POST /api/video-feedback. Serves the cached final player
+ * when one is acceptable, otherwise runs the adaptive open-response or legacy generation
+ * path (spawning the paid Python pipeline) and caches the result. Concurrent identical
+ * requests are deduplicated through the shared inFlightGenerations map. Multi-agent
+ * requests and FEEDBACK_BYPASS_CACHE_QUESTION_IDS entries always generate fresh.
+ *
+ * @param {object} body - Request body.
+ * @param {object} body.problem - Problem being answered; must carry an id for caching.
+ * @param {number} body.selectedIndex - Chosen option index (any non-null for free-response).
+ * @param {string} [body.studentResponse] - Free-response text, if any.
+ * @param {string} [body.feedbackVersion] - Requested version; normalized before use.
+ * @param {object} [body.variant] - Multi-agent variant descriptor (multi-agent only).
+ * @returns {Promise<object>} Feedback record: {format: 'html', html, cached, source,
+ *          designVersion, feedbackMode, ...} plus route/variant metadata by path.
+ * @throws {Error} When problem/selectedIndex are missing, the problem has no id, or
+ *         generation fails.
+ */
 export async function handleVideoFeedback({ problem, selectedIndex, studentResponse, feedbackVersion: requestedVersion, variant }) {
   if (!problem || selectedIndex == null) {
     throw new Error('Missing problem or selectedIndex');
@@ -80,6 +98,15 @@ export async function handleVideoFeedback({ problem, selectedIndex, studentRespo
   }
 }
 
+/**
+ * Rate-limit preflight for the same request body as handleVideoFeedback: predicts whether
+ * the request would start fresh (expensive) generation. Fully static-routed questions,
+ * requests already in flight, and acceptable cache hits report false; multi-agent and
+ * cache-bypassed questions always report true. Read-only — never triggers generation.
+ *
+ * @param {object} [body] - Same shape as handleVideoFeedback's body; defaults to {}.
+ * @returns {Promise<boolean>} True when handling the request would generate new feedback.
+ */
 export async function needsVideoFeedbackGeneration({
   problem, selectedIndex, studentResponse, feedbackVersion: requestedVersion, variant,
 } = {}) {
@@ -116,6 +143,20 @@ export async function needsVideoFeedbackGeneration({
   }));
 }
 
+/**
+ * Generate (or refresh) one pre-generated open-response route pack ahead of student
+ * traffic — used by scripts, not HTTP. Runs the paid Python generator on the route's
+ * representative example and writes the pack to the default version's cache.
+ *
+ * @param {object} problem - Problem whose static routes are configured.
+ * @param {string} category - Route id to prewarm (e.g. 'slope_reciprocal').
+ * @param {object} [options]
+ * @param {boolean} [options.force] - Regenerate even when a cached pack exists
+ *        (default false).
+ * @returns {Promise<object>} The cached or freshly generated route-pack record, tagged
+ *          with cacheRole/responseCategory/representativeResponse.
+ * @throws {Error} When the category is not a configured route or generation fails.
+ */
 export async function prewarmOpenResponseRoute(problem, category, { force = false } = {}) {
   const route = preGeneratedOpenResponseRoutes(problem).find((item) => item.category === category);
   if (!route) throw new Error(`No pre-generated open-response route named ${category}.`);
@@ -148,6 +189,15 @@ export async function prewarmOpenResponseRoute(problem, category, { force = fals
   return feedback;
 }
 
+/**
+ * Serverless-style HTTP wrapper (CORS + method gate) around handleVideoFeedback.
+ * POST body: {problem, selectedIndex, studentResponse, feedbackVersion, variant};
+ * responds with the feedback record, 405 on other methods, or 500 {error} on failure.
+ *
+ * @param {object} req - Request with `method` and parsed JSON `body`.
+ * @param {object} res - Response with setHeader/status/json/end.
+ * @returns {Promise<void>} Resolves once the response is sent.
+ */
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');

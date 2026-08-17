@@ -1,3 +1,6 @@
+// Open-response routing: per-question misconception categories, the OpenAI/Python
+// classifiers that map a student response onto one, and regex fallbacks that keep the
+// pipeline working offline. Diagnoses are memoized in a process-wide TTL cache.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -7,6 +10,7 @@ import OpenAI from 'openai';
 export const CATEGORIZED_OPEN_RESPONSE_QUESTION_ID = 'one-to-infinity-open-response';
 export const TANGENT_SLOPE_OPEN_RESPONSE_QUESTION_ID = '3701440f-1c00-4959-8a50-897222e97cd6';
 
+// Deterministic cache key for a static (pre-generated) route pack of one question/category.
 function staticRouteCacheKey(questionId, category) {
   return createHash('sha256')
     .update(JSON.stringify({ role: 'static-open-response-route-v1', questionId, category }))
@@ -128,14 +132,25 @@ const projectRoot = path.resolve(__dirname, '..');
 const classifierPath = path.join(projectRoot, 'feedback_generator', 'classify_open_response.py');
 let classifierClient = null;
 
+// Lowercase, trim, and collapse whitespace — the diagnosis cache-key form of a response.
 function normalizedResponse(response) {
   return String(response || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+// Canonical correct-answer text for a free-response problem ('' when unset).
 function correctAnswer(problem) {
   return problem?.freeResponseOption?.label || problem?.answer?.value || '';
 }
 
+/**
+ * The route list offered to the classifiers for a problem. Question-specific categories
+ * gain an 'other_uncategorized' escape hatch unless every route is static; unconfigured
+ * questions get only the uncategorized route.
+ *
+ * @param {object} problem - Problem whose id selects the category table.
+ * @returns {{id: string, description: string}[]} Allowed routes, ids first-class for the
+ *          classifier's enum.
+ */
 function routeDefinitions(problem) {
   const configured = categoriesForProblem(problem);
   if (configured) {
@@ -157,17 +172,33 @@ function routeDefinitions(problem) {
   }];
 }
 
+// Category table for a question id, or null when the question has no configured routes.
 function categoriesForProblem(problem) {
   if (problem?.id === CATEGORIZED_OPEN_RESPONSE_QUESTION_ID) return OPEN_RESPONSE_CATEGORIES;
   if (problem?.id === TANGENT_SLOPE_OPEN_RESPONSE_QUESTION_ID) return TANGENT_SLOPE_RESPONSE_CATEGORIES;
   return null;
 }
 
+/**
+ * Report whether every configured route for this problem is a static pre-generated pack —
+ * i.e. serving feedback needs only classification plus a cache read, never generation.
+ *
+ * @param {object} problem - Problem whose id selects the category table.
+ * @returns {boolean} True when categories exist and all carry staticFeedback.
+ */
 export function hasPreGeneratedOpenResponseRoutes(problem) {
   const categories = categoriesForProblem(problem);
   return Boolean(categories && Object.values(categories).every((route) => route.staticFeedback));
 }
 
+/**
+ * List a fully static question's routes for prewarm scripts and the route-pack generator.
+ *
+ * @param {object} problem - Problem whose id selects the category table.
+ * @returns {Array<{category: string, description: string, example: string,
+ *          feedbackMode: string, verdict: string, staticFeedback: boolean,
+ *          cacheKey: string}>} One entry per route; [] unless every route is static.
+ */
 export function preGeneratedOpenResponseRoutes(problem) {
   if (!hasPreGeneratedOpenResponseRoutes(problem)) return [];
   return Object.entries(categoriesForProblem(problem)).map(([category, route]) => ({
@@ -176,6 +207,14 @@ export function preGeneratedOpenResponseRoutes(problem) {
   }));
 }
 
+/**
+ * Offline regex classifier for the 1^infinity indeterminate-form question. Used when the
+ * OpenAI classifier is unavailable or fails.
+ *
+ * @param {string} [response] - Raw student response text.
+ * @returns {string} An OPEN_RESPONSE_CATEGORIES key, or UNCATEGORIZED_OPEN_RESPONSE for a
+ *          mathematical response that matches no route.
+ */
 export function fallbackOpenResponseCategory(response) {
   const text = normalizedResponse(response)
     .replace(/[−–—]/g, '-')
@@ -208,6 +247,14 @@ export function fallbackOpenResponseCategory(response) {
   return mathematicalSignal ? UNCATEGORIZED_OPEN_RESPONSE : 'unknown_or_irrelevant';
 }
 
+/**
+ * Offline regex classifier for the tangent-slope estimation question. Used when the
+ * OpenAI classifier is unavailable or fails.
+ *
+ * @param {string} [response] - Raw student response text.
+ * @returns {string} A TANGENT_SLOPE_RESPONSE_CATEGORIES key (this table has no
+ *          uncategorized escape hatch).
+ */
 export function fallbackTangentSlopeResponseCategory(response) {
   const text = normalizedResponse(response)
     .replace(/[−–—]/g, '-')
@@ -239,10 +286,12 @@ export function fallbackTangentSlopeResponseCategory(response) {
   return mathematicalSignal ? 'slope_method_incomplete' : 'slope_unknown_or_irrelevant';
 }
 
+// First 180 chars of the response with whitespace collapsed, for evidence quotes.
 function responseExcerpt(response) {
   return String(response || '').trim().replace(/\s+/g, ' ').slice(0, 180);
 }
 
+// Case-insensitive exact/substring match of the response against the problem's accepted answers.
 function locallyMatchesAcceptedAnswer(problem, response) {
   const normalized = String(response || '').trim().toLowerCase();
   if (!normalized) return false;
@@ -254,6 +303,13 @@ function locallyMatchesAcceptedAnswer(problem, response) {
   });
 }
 
+/**
+ * Hand-written Section 1 copy used when a diagnosis must be built without a model.
+ *
+ * @param {string} category - Route id; unknown ids get the uncategorized copy.
+ * @returns {{verdict: string, headline: string, productive: string, issue: string,
+ *          bridge: string}} Static diagnosis copy for the category.
+ */
 function categoryFallbackCopy(category) {
   const copy = {
     correct_with_reason: {
@@ -342,6 +398,19 @@ function categoryFallbackCopy(category) {
   return copy[category] || copy[UNCATEGORIZED_OPEN_RESPONSE];
 }
 
+/**
+ * Build a complete diagnosis without any model call: regex-classify the response, then
+ * assemble Section 1 copy from the category's static text plus a quoted excerpt of the
+ * response. An uncategorized response that locally matches an accepted answer is upgraded
+ * to a correct verdict.
+ *
+ * @param {object} problem - Problem whose id selects the fallback classifier.
+ * @param {string} [response] - Raw student response text.
+ * @returns {{category: string, verdict: string, evidenceQuote: string,
+ *          productivePart: string, firstDecisiveIssue: string, teachingBridge: string,
+ *          section1Headline: string, section1Narration: string, confidence: number,
+ *          source: string}} Diagnosis with confidence 0 and source 'local-fallback'.
+ */
 export function fallbackOpenResponseDiagnosis(problem, response) {
   const category = problem?.id === CATEGORIZED_OPEN_RESPONSE_QUESTION_ID
     ? fallbackOpenResponseCategory(response)
@@ -383,6 +452,8 @@ export function fallbackOpenResponseDiagnosis(problem, response) {
   };
 }
 
+// Pin the classifier's evidence quote to text actually present in the response (exact,
+// then case-insensitive), falling back to a plain excerpt. Max 180 chars.
 function exactEvidenceQuote(response, candidate) {
   const original = String(response || '');
   const requested = String(candidate || '').trim();
@@ -395,6 +466,19 @@ function exactEvidenceQuote(response, candidate) {
   return responseExcerpt(response);
 }
 
+/**
+ * Sanitize a raw classifier result (snake_case, untrusted) into the camelCase diagnosis
+ * shape, filling every invalid or missing field from the local fallback diagnosis and
+ * clamping lengths/confidence.
+ *
+ * @param {?object} parsed - Raw classifier JSON ({category, verdict, evidence_quote,
+ *        productive_part, first_decisive_issue, teaching_bridge, section1_headline,
+ *        section1_narration, confidence}).
+ * @param {object} problem - Problem, for the fallback diagnosis and allowed route ids.
+ * @param {string} [response] - Raw student response text.
+ * @returns {object} Diagnosis in the fallbackOpenResponseDiagnosis shape, with source set
+ *          to the classifier model name.
+ */
 function normalizeDiagnosis(parsed, problem, response) {
   const fallback = fallbackOpenResponseDiagnosis(problem, response);
   const allowed = new Set(routeDefinitions(problem).map((route) => route.id));
@@ -418,6 +502,8 @@ function normalizeDiagnosis(parsed, problem, response) {
   };
 }
 
+// Lazily build the process-wide OpenAI client used for route classification (short
+// timeout, no retries — a failure falls back to the local classifier).
 function getClassifierClient() {
   if (classifierClient) return classifierClient;
   classifierClient = new OpenAI({
@@ -429,6 +515,15 @@ function getClassifierClient() {
   return classifierClient;
 }
 
+/**
+ * Classify a response into one static route with a paid OpenAI call, constrained by a
+ * strict JSON schema whose enum is the question's route ids.
+ *
+ * @param {object} problem - Fully static-routed problem.
+ * @param {string} [response] - Raw student response text.
+ * @returns {Promise<{category: string}>} The chosen route id.
+ * @throws {Error} When the API call fails/times out or returns an unsupported category.
+ */
 async function classifyPreGeneratedRouteWithOpenAI(problem, response) {
   const routes = routeDefinitions(problem);
   const routeIds = routes.map((route) => route.id);
@@ -477,6 +572,18 @@ async function classifyPreGeneratedRouteWithOpenAI(problem, response) {
   return parsed;
 }
 
+/**
+ * Model-backed diagnosis (paid). Fully static-routed questions use the direct OpenAI
+ * classifier; other questions spawn feedback_generator/classify_open_response.py (which
+ * itself calls OpenAI) with a kill timer, then parse its stdout JSON. Either way the raw
+ * result is normalized via normalizeDiagnosis.
+ *
+ * @param {object} problem - Free-response problem being diagnosed.
+ * @param {string} [response] - Raw student response text.
+ * @returns {Promise<?object>} Normalized diagnosis, or null when OPENAI_API_KEY is unset.
+ * @throws {Error} When the classifier call or subprocess fails, times out, or returns
+ *         invalid JSON — callers catch this and use the local fallback.
+ */
 async function diagnoseWithOpenAI(problem, response) {
   if (!process.env.OPENAI_API_KEY) return null;
   if (hasPreGeneratedOpenResponseRoutes(problem)) {
@@ -526,6 +633,16 @@ async function diagnoseWithOpenAI(problem, response) {
   return normalizeDiagnosis(parsed, problem, response);
 }
 
+/**
+ * Diagnose a student response, preferring the model classifier and falling back to the
+ * local regex diagnosis on any failure (never rejects). Results are memoized per
+ * problem+normalized-response in a shared 10-minute TTL cache capped at 500 entries, so
+ * concurrent identical requests share one classification.
+ *
+ * @param {object} problem - Free-response problem being diagnosed.
+ * @param {string} [response] - Raw student response text.
+ * @returns {Promise<object>} Diagnosis in the fallbackOpenResponseDiagnosis shape.
+ */
 export async function diagnoseOpenResponse(problem, response) {
   const key = `${problem?.id || problem?.uuid || 'unknown'}\u0000${normalizedResponse(response)}`;
   const now = Date.now();
@@ -547,11 +664,29 @@ export async function diagnoseOpenResponse(problem, response) {
   return promise;
 }
 
+/**
+ * Category-only view of diagnoseOpenResponse, kept for tests and scripts.
+ *
+ * @param {string} [response] - Raw student response text.
+ * @param {object} [problem] - Problem to classify against; defaults to the 1^infinity
+ *        question.
+ * @returns {Promise<{category: string, source: string}>} Route id plus the classifier
+ *          source (model name or 'local-fallback').
+ */
 export async function classifyOpenResponse(response, problem = { id: CATEGORIZED_OPEN_RESPONSE_QUESTION_ID }) {
   const diagnosis = await diagnoseOpenResponse(problem, response);
   return { category: diagnosis.category, source: diagnosis.source };
 }
 
+/**
+ * Diagnose a response and merge in the matched category's route template (cacheKey,
+ * feedbackMode, example, ...) for questions that have configured categories.
+ *
+ * @param {object} problem - Problem with configured categories.
+ * @param {string} [studentResponse] - Raw student response text.
+ * @returns {Promise<?object>} Diagnosis spread with the route template; the bare diagnosis
+ *          when the category has no template; null when the question has no categories.
+ */
 export async function resolveCategorizedOpenResponseRoute(problem, studentResponse) {
   const categories = categoriesForProblem(problem);
   if (!categories) return null;
@@ -560,6 +695,15 @@ export async function resolveCategorizedOpenResponseRoute(problem, studentRespon
   return template ? { ...diagnosis, ...template } : diagnosis;
 }
 
+/**
+ * Route resolver used by the generation pipeline: diagnose any free-response answer and
+ * attach the category's route template when one is configured.
+ *
+ * @param {object} problem - Problem being answered; non-free-response returns null.
+ * @param {string} [studentResponse] - Raw student response text.
+ * @returns {Promise<?object>} Diagnosis (optionally spread with the route template), or
+ *          null for non-free-response problems.
+ */
 export async function resolveOpenResponseRoute(problem, studentResponse) {
   if (problem?.type !== 'free-response') return null;
   const diagnosis = await diagnoseOpenResponse(problem, studentResponse);

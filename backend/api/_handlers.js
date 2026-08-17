@@ -18,6 +18,8 @@
 import OpenAI from 'openai';
 
 let _client = null;
+// Lazily build the process-wide OpenAI client (null without OPENAI_API_KEY, which puts the
+// handlers into canned demo-mode replies). Adds the referer headers OpenRouter requires.
 function getClient() {
   if (_client) return _client;
   if (!process.env.OPENAI_API_KEY) return null;
@@ -82,6 +84,8 @@ Hard constraints:
 Output strictly as JSON:
 {"hint": "<hint markdown>", "title": "<3-5 word level title>"}`;
 
+// Keep the last `max` chat messages, coerced to user/assistant roles with content
+// capped at 4000 chars, so untrusted history stays within prompt budget.
 function trimMessages(msgs, max = 20) {
   if (!Array.isArray(msgs)) return [];
   return msgs.slice(-max).map((m) => ({
@@ -90,6 +94,13 @@ function trimMessages(msgs, max = 20) {
   }));
 }
 
+/**
+ * Render the problem (topic, skill, question, lettered options, and — for the model's eyes
+ * only — the correct option) as a system-prompt context block.
+ *
+ * @param {?object} problem - Problem card; null/undefined yields ''.
+ * @returns {string} Multi-line context text for a system message.
+ */
 function buildProblemContext(problem) {
   if (!problem) return '';
   const lines = [
@@ -114,6 +125,16 @@ function buildProblemContext(problem) {
   return lines.join('\n');
 }
 
+/**
+ * Render the post-submission system context that lifts the no-spoiler rule after the
+ * student has answered: their choice vs. the correct option, the verdict, and tone
+ * guidance for the tutor.
+ *
+ * @param {?object} problem - Problem the submission belongs to.
+ * @param {?object} [submission] - {submitted, selectedIndex, isCorrect, hintsUsed};
+ *        returns '' unless `submitted` is true.
+ * @returns {string} Multi-line context text, or '' when not applicable.
+ */
 function buildPostSubmissionContext(problem, submission) {
   if (!problem || !submission?.submitted) return '';
   const letter = (i) =>
@@ -153,6 +174,20 @@ function buildPostSubmissionContext(problem, submission) {
   ].join('\n');
 }
 
+/**
+ * Socratic tutor chat turn (paid OpenAI chat completion). Before submission the tutor
+ * never reveals the answer; after submission (per buildPostSubmissionContext) it may
+ * discuss the full solution. Without OPENAI_API_KEY, returns a canned demo-mode reply.
+ *
+ * @param {object} body - Request body.
+ * @param {Array<{role: string, content: string}>} [body.messages] - Chat history;
+ *        trimmed to the last 20 messages.
+ * @param {?object} [body.problem] - Problem card for context.
+ * @param {?object} [body.submission] - Post-submission state ({submitted, selectedIndex,
+ *        isCorrect, hintsUsed}), if the student has answered.
+ * @returns {Promise<{content: string}>} The assistant's reply text.
+ * @throws {Error} When the OpenAI request fails.
+ */
 export async function handleChat({ messages, problem, submission }) {
   const openai = getClient();
   if (!openai) {
@@ -190,6 +225,19 @@ export async function handleChat({ messages, problem, submission }) {
   return { content: completion.choices[0].message.content };
 }
 
+/**
+ * Generate one progressive hint at the requested level (paid OpenAI chat completion).
+ * The model returns JSON, parsed defensively (fenced/verbose output tolerated); a parse
+ * failure degrades to the raw text as the hint. Without OPENAI_API_KEY, returns a canned
+ * demo hint for the level.
+ *
+ * @param {object} body - Request body.
+ * @param {?object} body.problem - Problem card for context.
+ * @param {number|string} [body.level] - Requested hint level; clamped to 1–3 (default 1).
+ * @returns {Promise<{title: string, hint: string, level?: number}>} Hint title and
+ *          markdown text (demo fallbacks omit `level`).
+ * @throws {Error} When the OpenAI request fails.
+ */
 export async function handleHint({ problem, level }) {
   const lvl = Math.max(1, Math.min(3, Number(level) || 1));
   const openai = getClient();
@@ -258,6 +306,17 @@ variable is directed." Do not reveal the answer. For other stages, keep feedback
 // `openai_section2_retry` is the first retry in OpenAI Version 2. The generated HTML already
 // contains all later sections; this call judges the learner's revised answer and reasoning.
 
+/**
+ * Format model retry feedback into the player's contract: a fixed verdict prefix
+ * ('Correct.' / 'Partly correct.' / 'Not quite.'), stage-specific closers ('Try again.' for
+ * openai_section3, 'Review the worked example next.' for openai_section2_retry), and the
+ * stage's word cap (24 / 28 / 15 words).
+ *
+ * @param {string} verdict - 'correct', 'partial', or anything else (treated as incorrect).
+ * @param {string} [feedback] - Raw model feedback; any leading verdict phrase is stripped.
+ * @param {string} [feedbackStage] - Player stage id driving closers and the word cap.
+ * @returns {string} Single feedback sentence ready to display.
+ */
 function explicitRetryVerdict(verdict, feedback = '', feedbackStage = '') {
   const prefix = verdict === 'correct'
     ? 'Correct.'
@@ -290,6 +349,15 @@ function explicitRetryVerdict(verdict, feedback = '', feedbackStage = '') {
   return /[.!?]$/.test(shortened) ? shortened : `${shortened}.`;
 }
 
+/**
+ * Resolve the provider/model for retry feedback. Precedence: RETRY_FEEDBACK_PROVIDER /
+ * RETRY_FEEDBACK_MODEL env overrides, then the request's provider/model (model only when
+ * it matches the chosen provider's family), then the provider inherited from the main
+ * feedback pipeline env, with 'gpt-4.1-mini' as the OpenAI default.
+ *
+ * @param {object} [payload] - Request body; reads optional `provider` and `model`.
+ * @returns {{provider: string, model: string}} 'anthropic' or 'openai' plus the model id.
+ */
 function retryFeedbackRuntime(payload = {}) {
   const configuredModel = String(process.env.RETRY_FEEDBACK_MODEL || '').trim();
   const explicitProvider = String(process.env.RETRY_FEEDBACK_PROVIDER || '').trim().toLowerCase();
@@ -313,6 +381,17 @@ function retryFeedbackRuntime(payload = {}) {
   return { provider, model };
 }
 
+/**
+ * Call the paid Anthropic Messages API directly (raw fetch, no SDK) to judge a retry
+ * attempt with RETRY_FEEDBACK_SYSTEM.
+ *
+ * @param {string} model - Claude model id.
+ * @param {string} userContent - JSON-serialized retry payload sent as the user message.
+ * @param {number} timeout - Abort timeout in milliseconds.
+ * @returns {Promise<string>} Concatenated text blocks of the model reply (expected JSON).
+ * @throws {Error} When no Anthropic/Claude API key is set, the request times out, or the
+ *         API responds non-2xx.
+ */
 async function generateAnthropicRetryFeedback(model, userContent, timeout) {
   const apiKey = process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
   if (!apiKey) throw new Error('Claude retry feedback requires an API key');
@@ -349,6 +428,20 @@ async function generateAnthropicRetryFeedback(model, userContent, timeout) {
   }
 }
 
+/**
+ * Judge a student's retry attempt inside the feedback player (paid OpenAI or Anthropic
+ * call, per retryFeedbackRuntime). Never throws for model problems: unavailability,
+ * timeouts, and unparseable replies all degrade to {generated: false} with the payload's
+ * fallback verdict.
+ *
+ * @param {object} [payload] - Retry payload from the player. Notable fields:
+ *        question_context/prompt, original_response, student_response (revised answer +
+ *        reasoning), canonical_answer, accepted_answers, knowledge_component,
+ *        feedback_stage, fallback_verdict, and optional provider/model.
+ * @returns {Promise<{generated: boolean, verdict: string, feedback: string}>} Verdict
+ *          ('correct'|'partial'|'incorrect') and display-ready feedback text;
+ *          generated=false marks the canned unavailability response.
+ */
 export async function handleRetryFeedback(payload = {}) {
   const fallbackVerdict = ['correct', 'partial', 'incorrect'].includes(payload.fallback_verdict)
     ? payload.fallback_verdict

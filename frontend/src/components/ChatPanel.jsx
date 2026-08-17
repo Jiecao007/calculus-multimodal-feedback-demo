@@ -11,6 +11,8 @@ function TypingDots() {
   );
 }
 
+// One hint button: shows its cost, then a "revealed" state, or a lock once the answer
+// is submitted.
 function HintButton({ level, used, locked, onClick, isLoading }) {
   const cost = 3;
   return (
@@ -32,6 +34,8 @@ function HintButton({ level, used, locked, onClick, isLoading }) {
   );
 }
 
+// A single chat message; hint messages (msg.kind === 'hint') get a title row and
+// lightbulb styling.
 function MessageBubble({ msg }) {
   const isUser = msg.role === 'user';
   return (
@@ -56,13 +60,33 @@ function MessageBubble({ msg }) {
   );
 }
 
+/**
+ * The tutor chat sidebar: score/progress header, the three hint buttons, the scrolling
+ * message list with typing indicator, the post-submission note, and the composer. Owns
+ * only the draft input; messages and hint state come from the session hook.
+ *
+ * @param {object} props
+ * @param {object} props.question - Current question (accepted for context; not rendered).
+ * @param {Array<object>} props.messages - Chat transcript ({id, role, text, kind?, title?}).
+ * @param {(text: string) => void} props.onSendMessage - Send the trimmed composer text.
+ * @param {(level: number) => void} props.onRequestHint - Reveal the given hint level.
+ * @param {number} props.hintsUsed - Count of hints already used (max 3).
+ * @param {?number} props.hintLoading - null | 1 | 2 | 3 → currently fetching that hint.
+ * @param {boolean} props.isTyping - Tutor reply in flight; disables the composer.
+ * @param {number} props.potentialScore - Points this question is still worth.
+ * @param {boolean} props.submitted - Whether the answer was submitted (locks hints).
+ * @param {boolean} props.isCorrect - Grading result; picks the post-submission copy.
+ * @param {number} props.totalScore - Session-wide points earned so far.
+ * @param {number} props.questionsCompleted - Questions finished so far.
+ * @param {number} props.totalQuestions - Total questions in the session.
+ */
 export default function ChatPanel({
   question,
   messages,
   onSendMessage,
   onRequestHint,
-  hintsUsed,        // count of hints already used (max 3)
-  hintLoading,      // null | 1 | 2 | 3 -> currently fetching that hint
+  hintsUsed,
+  hintLoading,
   isTyping,
   potentialScore,
   submitted,

@@ -10,9 +10,15 @@ const PATTERNS = [
   { id: 'best-of-n', label: 'Best-of-N + Judge' },
 ];
 
-// The eight comparison variants: Stage 1 pattern × Stage 1 provider × Stage 2 provider.
-// Every variant renders the same Version 1 arc (Detect → Learn → Correct → Reveal); only the
-// models and the Stage 1 pattern change.
+/**
+ * Build the eight comparison variants: Stage 1 pattern × Stage 1 provider × Stage 2
+ * provider. Every variant renders the same Version 1 arc (Detect → Learn → Correct →
+ * Reveal); only the models and the Stage 1 pattern change.
+ *
+ * @returns {Array<{key: string, patternLabel: string, stage1Label: string,
+ *   stage2Label: string, variant: object}>} One card descriptor per variant; `variant`
+ *   is the API payload ({pattern, stage1Provider, stage2Provider, stage1N: 3}).
+ */
 function buildVariants() {
   const variants = [];
   for (const pattern of PATTERNS) {
@@ -36,10 +42,18 @@ function buildVariants() {
   return variants;
 }
 
+/**
+ * The multi-agent comparison grid: one ComparisonCard per variant plus a "Generate all"
+ * control. Owns the set of armed card keys — a card generates only after it is armed, so
+ * mounting the grid never fires eight pipelines (and eight rate-limited requests) at once.
+ *
+ * @param {object} props
+ * @param {object} props.question - The problem being answered.
+ * @param {number} props.selectedIndex - The student's chosen option index.
+ * @param {string} [props.studentResponse] - Free-response text, when applicable.
+ */
 export default function FeedbackComparison({ question, selectedIndex, studentResponse }) {
   const variants = useMemo(buildVariants, []);
-  // A card generates only after it is armed, so mounting the grid never fires eight pipelines
-  // (and eight rate-limited requests) at once.
   const [armed, setArmed] = useState(() => new Set());
   const arm = (key) => setArmed((prev) => new Set(prev).add(key));
   const armAll = () => setArmed(new Set(variants.map((item) => item.key)));

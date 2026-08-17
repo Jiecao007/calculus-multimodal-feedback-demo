@@ -18,9 +18,20 @@ import {
 } from './config.js';
 import { isCorrectResponse, normalizedStudentAnswer } from './problem.js';
 
-// Normalize an incoming variant descriptor into a stable, canonical shape. Accepts friendly
-// aliases ('claude'/'chatgpt'/'gpt') and clamps Best-of-N. Used for both spawning and caching,
-// so any field that changes output MUST appear here (and therefore in the cache key).
+/**
+ * Normalize an incoming variant descriptor into a stable, canonical shape. Accepts friendly
+ * aliases ('claude'/'chatgpt'/'gpt') and clamps Best-of-N. Used for both spawning and caching,
+ * so any field that changes output MUST appear here (and therefore in the cache key).
+ *
+ * @param {object} [variant] - Raw variant from the client. Missing fields get defaults.
+ * @param {string} [variant.stage1Provider] - 'anthropic'/'claude' → 'anthropic'; else 'openai'.
+ * @param {string} [variant.stage2Provider] - Same aliases as stage1Provider.
+ * @param {string} [variant.pattern] - 'best-of-n' or anything else (→ 'single').
+ * @param {number} [variant.stage1N] - Best-of-N count; clamped to 2–5, forced to 1 for single.
+ * @returns {{stage1Provider: string, stage2Provider: string, pattern: string, stage1N: number,
+ *            stage1Model: string, stage2Model: string}} Canonical variant with per-stage
+ *          model ids resolved from config.
+ */
 export function normalizeMultiAgentVariant(variant = {}) {
   const provider = (value) => {
     const normalized = String(value || '').trim().toLowerCase();
@@ -44,20 +55,40 @@ export function normalizeMultiAgentVariant(variant = {}) {
   };
 }
 
+/**
+ * Coerce a requested feedback version onto the supported FEEDBACK_VERSIONS set.
+ *
+ * @param {string} [value] - Requested version id from the client.
+ * @returns {string} `value` if supported; otherwise 'claude-five-section' when the env
+ *          configures a Claude incorrect-feedback provider, else DEFAULT_FEEDBACK_VERSION.
+ */
 export function normalizeFeedbackVersion(value) {
   if (FEEDBACK_VERSIONS.has(value)) return value;
   return usesClaudeIncorrectFeedback() ? 'claude-five-section' : DEFAULT_FEEDBACK_VERSION;
 }
 
+/**
+ * Resolve the on-disk cache directory for a feedback version. Existing tests and explicit
+ * deployments that set FEEDBACK_CACHE_DIR keep their exact Version 1 location; the normal
+ * app uses the review folder split by feedback version.
+ *
+ * @param {string} feedbackVersion - Normalized feedback version id.
+ * @returns {string} Absolute directory path where this version's cache entries live.
+ */
 export function cacheDirectoryFor(feedbackVersion) {
-  // Existing tests and explicit deployments that set FEEDBACK_CACHE_DIR keep their exact
-  // Version 1 location. The normal app uses the new review folder split by learning path.
   if (usesExplicitLegacyCacheDirectory && feedbackVersion === DEFAULT_FEEDBACK_VERSION) {
     return reviewCacheRoot;
   }
   return path.join(reviewCacheRoot, feedbackVersion);
 }
 
+/**
+ * Report whether cached feedback must be skipped for this problem, per the
+ * FEEDBACK_BYPASS_CACHE_QUESTION_IDS env list ('*' bypasses every question).
+ *
+ * @param {object} [problem] - Problem whose `id` (or `uuid`) is checked against the list.
+ * @returns {boolean} True when generation should ignore existing cache entries.
+ */
 export function shouldBypassFeedbackCache(problem) {
   const questionId = String(problem?.id || problem?.uuid || '').trim();
   if (!questionId) return false;
@@ -69,6 +100,13 @@ export function shouldBypassFeedbackCache(problem) {
   return configuredIds.includes('*') || configuredIds.includes(questionId);
 }
 
+/**
+ * Read the env-configured provider/model pair used for single-path incorrect feedback.
+ * Provider comes from FEEDBACK_LLM_PROVIDER, or is inferred from a claude-* model name.
+ *
+ * @returns {{provider: string, model: string}} 'anthropic' or 'openai' plus the model id
+ *          ('' when OpenAI is selected but no model env is set).
+ */
 export function configuredIncorrectFeedbackRuntime() {
   const feedbackModel = process.env.FEEDBACK_LLM_MODEL || '';
   const configuredProvider = String(process.env.FEEDBACK_LLM_PROVIDER || '').trim().toLowerCase();
@@ -79,6 +117,17 @@ export function configuredIncorrectFeedbackRuntime() {
   return { provider, model };
 }
 
+/**
+ * Resolve the provider, model, and cache design version used to generate feedback for a
+ * given mode/version combination. For 'multi-agent', provider is the sentinel 'multi-agent'
+ * and model is null because each stage picks its own model from the variant.
+ *
+ * @param {string} feedbackMode - 'correct' or 'incorrect'.
+ * @param {string} [feedbackVersion] - Normalized feedback version; defaults to
+ *        DEFAULT_FEEDBACK_VERSION.
+ * @returns {{provider: string, model: ?string, designVersion: number}} Runtime descriptor;
+ *          designVersion is the value cache entries must carry to be accepted.
+ */
 export function feedbackRuntime(feedbackMode, feedbackVersion = DEFAULT_FEEDBACK_VERSION) {
   if (feedbackVersion === 'multi-agent') {
     // Provider/model are decided per stage inside generateBaseFeedback from the variant.
@@ -118,10 +167,27 @@ export function feedbackRuntime(feedbackMode, feedbackVersion = DEFAULT_FEEDBACK
   };
 }
 
+/**
+ * Report whether the env configures Claude as the single-path incorrect-feedback provider.
+ *
+ * @returns {boolean} True when configuredIncorrectFeedbackRuntime() resolves to 'anthropic'.
+ */
 export function usesClaudeIncorrectFeedback() {
   return configuredIncorrectFeedbackRuntime().provider === 'anthropic';
 }
 
+/**
+ * Cache key for Version 1 (openai-four-section) feedback: question id + normalized student
+ * answer (+ optional feedbackRevision). Deliberately model/version independent so seeded
+ * entries survive model changes.
+ *
+ * @param {object} problem - Problem; must carry `id` or `uuid`. `feedbackRevision` busts
+ *        the key when content changes.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @returns {string} Hex SHA-256 cache key.
+ * @throws {Error} When the problem has no id/uuid.
+ */
 export function legacyFeedbackCacheKey(problem, selectedIndex, studentResponse) {
   const questionId = String(problem?.id || problem?.uuid || '');
   if (!questionId) throw new Error('Feedback caching requires a problem id.');
@@ -136,6 +202,19 @@ export function legacyFeedbackCacheKey(problem, selectedIndex, studentResponse) 
     .digest('hex');
 }
 
+/**
+ * Cache key for the Claude five-section players. Unlike the legacy key it also hashes the
+ * configured Claude model, the Claude design version, and a cache role, so exact and
+ * adaptive entries never collide.
+ *
+ * @param {object} problem - Problem; must carry `id` or `uuid`.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @param {string} cacheRole - Entry role, e.g. 'claude-exact-feedback' or
+ *        'claude-adaptive-final-feedback'.
+ * @returns {string} Hex SHA-256 cache key.
+ * @throws {Error} When the problem has no id/uuid.
+ */
 export function claudeFeedbackCacheKey(problem, selectedIndex, studentResponse, cacheRole) {
   const questionId = String(problem?.id || problem?.uuid || '');
   if (!questionId) throw new Error('Feedback caching requires a problem id.');
@@ -155,6 +234,19 @@ export function claudeFeedbackCacheKey(problem, selectedIndex, studentResponse, 
     .digest('hex');
 }
 
+/**
+ * Cache key for a multi-agent comparison run. Hashes every field of the normalized variant
+ * (providers, models, pattern, N) so each provider/pattern combination caches separately.
+ * Note: multi-agent responses are not written to cache, but the key still scopes the
+ * in-flight dedup map.
+ *
+ * @param {object} problem - Problem; must carry `id` or `uuid`.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @param {object} [variant] - Raw variant; normalized via normalizeMultiAgentVariant.
+ * @returns {string} Hex SHA-256 cache key.
+ * @throws {Error} When the problem has no id/uuid.
+ */
 export function multiAgentFeedbackCacheKey(problem, selectedIndex, studentResponse, variant) {
   const questionId = String(problem?.id || problem?.uuid || '');
   if (!questionId) throw new Error('Feedback caching requires a problem id.');
@@ -178,6 +270,19 @@ export function multiAgentFeedbackCacheKey(problem, selectedIndex, studentRespon
     .digest('hex');
 }
 
+/**
+ * Cache key for the adaptive open-response final player (route pack + response-specific
+ * Section 1). Delegates to the version-specific key scheme: Claude five-section reuses
+ * claudeFeedbackCacheKey; the OpenAI versions hash a version-specific cache role and
+ * design version.
+ *
+ * @param {object} problem - Problem; must carry `id` or `uuid`.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @param {string} [requestedVersion] - Feedback version; normalized before dispatch.
+ * @returns {string} Hex SHA-256 cache key.
+ * @throws {Error} When the problem has no id/uuid.
+ */
 export function adaptiveFeedbackCacheKey(problem, selectedIndex, studentResponse, requestedVersion) {
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
   if (feedbackVersion === 'claude-five-section') {
@@ -214,6 +319,21 @@ export function adaptiveFeedbackCacheKey(problem, selectedIndex, studentResponse
     .digest('hex');
 }
 
+/**
+ * Single entry point for the cache key of the final feedback a student sees. Dispatches to
+ * the version-specific key functions (multi-agent, Claude, OpenAI five-section) and to the
+ * adaptive vs. legacy scheme for the default version.
+ *
+ * @param {object} problem - Problem; must carry `id` or `uuid`.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @param {boolean} isAdaptiveOpenResponse - True for free-response problems, which get the
+ *        adaptive (route-pack-composed) key scheme.
+ * @param {string} [requestedVersion] - Feedback version; normalized before dispatch.
+ * @param {object} [variant] - Multi-agent variant; only used when the version is 'multi-agent'.
+ * @returns {string} Hex SHA-256 cache key.
+ * @throws {Error} When the problem has no id/uuid.
+ */
 export function finalFeedbackCacheKey(problem, selectedIndex, studentResponse, isAdaptiveOpenResponse, requestedVersion, variant) {
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
   if (feedbackVersion === 'multi-agent') {
@@ -246,6 +366,18 @@ export function finalFeedbackCacheKey(problem, selectedIndex, studentResponse, i
     : legacyFeedbackCacheKey(problem, selectedIndex, studentResponse);
 }
 
+/**
+ * List the cache designVersion values a cached final-feedback entry may carry and still be
+ * served for this request. Correct responses use the compact route-pack player while
+ * incorrect ones use the version-specific player, and free-response questions accept both
+ * because the remote route classifier can out-vote the lightweight local correctness check.
+ *
+ * @param {object} problem - Problem; `type` decides the free-response branches.
+ * @param {number} selectedIndex - Chosen option index (ignored for free-response).
+ * @param {string} [studentResponse] - Free-response text, if any.
+ * @param {string} [requestedVersion] - Feedback version; normalized before dispatch.
+ * @returns {number[]} Acceptable design versions for readCachedFeedback.
+ */
 export function acceptedFinalDesignVersions(problem, selectedIndex, studentResponse, requestedVersion) {
   const feedbackVersion = normalizeFeedbackVersion(requestedVersion);
   if (feedbackVersion === 'multi-agent') {

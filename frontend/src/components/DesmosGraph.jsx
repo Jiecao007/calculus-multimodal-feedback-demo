@@ -7,6 +7,10 @@ const SVG_HEIGHT = 420;
 
 let desmosScriptPromise;
 
+/**
+ * Load the Desmos calculator script once per page (deduped via a module-level promise).
+ * @returns {Promise<void>} Resolves when window.Desmos is available; rejects on load error.
+ */
 function loadDesmosScript() {
   if (window.Desmos) return Promise.resolve();
   if (desmosScriptPromise) return desmosScriptPromise;
@@ -30,6 +34,8 @@ function loadDesmosScript() {
   return desmosScriptPromise;
 }
 
+// Strip Desmos-only LaTeX (\left\{ domain clauses, \right, \le, \sqrt{…}) and whitespace
+// so the expression can be parsed as plain infix math.
 function cleanLatex(latex) {
   return latex
     .replace(/\\left\\\{.*$/, '')
@@ -39,6 +45,8 @@ function cleanLatex(latex) {
     .replace(/\s+/g, '');
 }
 
+// Rewrite cleaned infix math as a JS expression: ^ → **, sqrt → Math.sqrt, and insert the
+// implicit multiplications (2x, )(x…).
 function toJsExpression(expr) {
   return expr
     .replace(/\^/g, '**')
@@ -47,6 +55,7 @@ function toJsExpression(expr) {
     .replace(/\)([xy0-9])/g, ')*$1');
 }
 
+// Compile an expression string into fn(variableName) → number, or null if it won't parse.
 function compileExpression(expr, variableName) {
   try {
     const jsExpr = toJsExpression(expr);
@@ -56,6 +65,7 @@ function compileExpression(expr, variableName) {
   }
 }
 
+// Parse a '(x, y)' point expression into numeric {x, y}, or null when it isn't a point.
 function parsePoint(latex) {
   const match = cleanLatex(latex).match(/^\(([^,]+),([^)]+)\)$/);
   if (!match) return null;
@@ -69,6 +79,12 @@ function parsePoint(latex) {
   }
 }
 
+/**
+ * Build math→SVG coordinate scalers for a viewport (each bound defaults to ±5).
+ * @param {{left?: number, right?: number, bottom?: number, top?: number}} [viewport]
+ * @returns {{bounds: object, sx: (x: number) => number, sy: (y: number) => number}}
+ *   The resolved bounds plus x/y scaling functions into the fixed SVG pixel space.
+ */
 function makeScaler(viewport) {
   const bounds = {
     left: viewport?.left ?? -5,
@@ -81,6 +97,7 @@ function makeScaler(viewport) {
   return { bounds, sx, sy };
 }
 
+// Sample fn over [xFrom, xTo] into an SVG polyline points string, skipping non-finite y.
 function samplePath({ xFrom, xTo, samples = 160, fn, sx, sy }) {
   const points = [];
   for (let i = 0; i <= samples; i++) {
@@ -91,6 +108,9 @@ function samplePath({ xFrom, xTo, samples = 160, fn, sx, sy }) {
   return points.join(' ');
 }
 
+// Static SVG fallback used when the Desmos script cannot load: replays the same expression
+// list through a small hand-rolled parser (vertical lines, y=/x= curves, a few known
+// implicit shapes, shaded regions, and labelled points) on a fixed grid.
 function StaticGraph({ visual }) {
   const { bounds, sx, sy } = makeScaler(visual.viewport);
   const xAxis = bounds.bottom <= 0 && bounds.top >= 0 ? sy(0) : null;
@@ -246,6 +266,17 @@ function StaticGraph({ visual }) {
   );
 }
 
+/**
+ * Interactive graph card for a question's structured visual explanation. Mounts a
+ * locked-viewport Desmos calculator with the visual's expressions, shows a loading state,
+ * and falls back to the StaticGraph SVG when the script fails to load. Renders nothing
+ * unless `visual.kind === 'desmos'`.
+ *
+ * @param {object} props
+ * @param {?object} props.visual - Structured visual spec: { kind: 'desmos', title,
+ *   caption?, viewport?: {left, right, bottom, top}, expressions: Array<object> } where
+ *   each expression is a Desmos expression state (latex, color, lineStyle, label…).
+ */
 export default function DesmosGraph({ visual }) {
   const rootRef = useRef(null);
   const calculatorRef = useRef(null);
