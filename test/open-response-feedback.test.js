@@ -267,10 +267,21 @@ test('Version 2 preserves the Version 1 player and inserts one progressive corre
     new URL('../backend/feedback_generator/feedback_template.html', import.meta.url),
     'utf8',
   );
-  const generator = await fs.readFile(
-    new URL('../backend/feedback_generator/generate_feedback.py', import.meta.url),
-    'utf8',
-  );
+  // The generator is the CLI entry plus its core/ modules; the source contracts below may
+  // live in any of them, so assert against the concatenation.
+  const generatorCoreDir = new URL('../backend/feedback_generator/core/', import.meta.url);
+  const generatorCoreFiles = (await fs.readdir(generatorCoreDir))
+    .filter((name) => name.endsWith('.py'))
+    .sort();
+  const generator = [
+    await fs.readFile(
+      new URL('../backend/feedback_generator/generate_feedback.py', import.meta.url),
+      'utf8',
+    ),
+    ...(await Promise.all(generatorCoreFiles.map((name) => (
+      fs.readFile(new URL(name, generatorCoreDir), 'utf8')
+    )))),
+  ].join('\n');
   const immediatePrompt = await fs.readFile(
     new URL('../backend/feedback_generator/openai_immediate_correction_prompt.txt', import.meta.url),
     'utf8',
