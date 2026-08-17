@@ -1,15 +1,22 @@
 # Comment Rules
 
-The rule: **every function or method carries a header comment that answers three questions —
-what it does, what goes in, what comes out.** A reader must be able to call the function
-correctly without reading its body.
+Two tools, two jobs:
+
+- **Function headers (docstrings) document the *what* and *why*.** What the function takes in,
+  what it returns, and why it exists — so anyone importing the code knows how to use it
+  without reading the body.
+- **Inline comments explain the *how*.** Use a plain comment inside the body only for a
+  confusing, complex, or non-obvious block of logic.
+
+Rule of thumb: clean code with good names needs very few inline comments — but every public
+function should have a docstring.
 
 ---
 
 ## 1. The required format
 
 Every public/exported function, and any private helper whose signature is not self-evident,
-gets a header comment with:
+gets a header (a docstring in Python, JSDoc in JavaScript) with:
 
 1. **What it does** — one or two sentences, imperative mood, including important side effects
    (writes a file, mutates an argument, calls a paid API, spawns a process).
@@ -18,32 +25,52 @@ gets a header comment with:
 3. **Output** — the return value's type/shape and meaning. If the function throws or raises
    on bad input, say when.
 
-## 2. Python — `#` comment block before the `def`
+Trivial private helpers whose name and parameters already say everything need no header;
+don't pad them with boilerplate.
 
-Function documentation uses a `#` comment block placed **immediately before the `def` line**
-(not a docstring inside the function). Shape: summary line(s), then `Args:` / `Returns:` /
-`Raises:` as needed:
+## 2. Python — Google-style docstrings
+
+Function documentation is a **docstring** (the first statement inside the function), in Google
+style: a one-line summary, an optional detailed paragraph, then `Args:` / `Returns:` /
+`Raises:` sections as needed.
 
 ```python
-# Synthesize narration audio for every step in parallel using the configured TTS provider.
-# Args:
-#   steps: list of {"scene": str, "text": str} narration steps, in play order.
-#   provider: TTS provider id - "openai", "gemini", or "none" to skip synthesis.
-#   voice: provider voice name, or None for the provider default.
-# Returns:
-#   dict mapping the step index (as a string) to a base64 WAV data URL; failed or
-#   skipped steps are absent so the player falls back to browser TTS.
 def build_audio_map(steps, provider, voice):
+    """Synthesize narration audio for every step in parallel (paid TTS API calls).
+
+    Runs the provider calls concurrently and prints per-clip progress to stderr. A failed
+    clip is skipped, not fatal, so the player falls back to browser TTS for that step.
+
+    Args:
+        steps: List of {"scene": str, "text": str} narration steps, in play order.
+        provider: TTS provider id — "openai", "gemini", or "none" to skip synthesis.
+        voice: Provider voice name, or None for the provider default.
+
+    Returns:
+        Dict mapping the step index (as a string) to a base64 audio data URL; failed or
+        skipped steps are absent so the player falls back to browser TTS.
+    """
 ```
 
-- The summary line states side effects: `# Write the assembled HTML player to `out` and
-  return its path.`
+- The summary line states side effects: `"""Write the assembled HTML player to `out` and
+  return its path."""`
 - Mutations are outputs too — if a function mutates its argument (like the spec normalizers),
-  the comment must say so: `# Normalize retry feedback prefixes in place; returns spec.`
+  the summary must say so: `"""Normalize retry feedback prefixes in place; returns spec."""`
 - `Raises:` is required whenever the function raises on validation failure, since those
   messages reach users and models.
-- Exception: **module-level** docstrings (the `"""…"""` at the top of a file describing the
-  module's concern) stay as docstrings; only function/method documentation uses `#` blocks.
+- Inline `#` comments stay for the *how* — the non-obvious constraint inside the body — never
+  as a substitute for the docstring.
+
+### File header (Python)
+
+An executable script (one with a `__main__` entry, e.g. `generate_feedback.py`) opens with:
+
+1. **Interpreter line** — `#!/usr/bin/env python3`.
+2. **Module docstring** — script name, a one-sentence purpose, and (for scripts) a longer
+   description of how to run it, what it requires, and what settings it expects.
+
+Library modules (imported, not run) get the module docstring only — no shebang. A UTF-8
+encoding line is not used: Python 3 already defaults to UTF-8.
 
 ## 3. JavaScript / Node — JSDoc
 

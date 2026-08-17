@@ -44,13 +44,14 @@ multi-agent comparison grid (Stage 1 diagnosis → Stage 2 four-agent fan-out).
 ## Comment rules (digest — full rules in docs/COMMENT_RULES.md)
 
 Every function/method carries a header answering: **what it does, what the inputs are, what
-the output is.** Python → a `#` comment block immediately BEFORE the `def` (summary, then
-`Args:` / `Returns:` / `Raises:` lines; module docstrings stay as docstrings). JavaScript →
-JSDoc `@param` / `@returns` (`@returns {Promise<...>}` for async). React components →
-JSDoc documenting each prop. State side effects (file writes, paid API calls, in-place
-mutation, subprocesses). Trivial self-evident helpers: one line or none — never boilerplate.
-Inline comments only for constraints the code cannot express; no narration, no changelog
-talk, no dead code. Updating the header is part of any signature/behavior change.
+the output is.** Python → a Google-style **docstring** (summary, optional detail, then
+`Args:` / `Returns:` / `Raises:`); executable scripts keep their `#!/usr/bin/env python3`
+shebang and a module docstring. JavaScript → JSDoc `@param` / `@returns`
+(`@returns {Promise<...>}` for async). React components → JSDoc documenting each prop. State
+side effects (file writes, paid API calls, in-place mutation, subprocesses). Headers cover
+the *what*/*why*; inline comments cover the *how* — only genuinely non-obvious logic. Trivial
+self-evident helpers: no header. No narration, no changelog talk, no dead code. Updating the
+header is part of any signature/behavior change.
 
 ## Cautions
 

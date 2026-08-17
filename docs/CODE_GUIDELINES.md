@@ -116,11 +116,11 @@ The repo is split into two npm workspaces plus shared tooling:
 
 Comment rules live in their own document: **[COMMENT_RULES.md](COMMENT_RULES.md)**.
 
-The core rule: every function or method carries a header comment answering three questions —
-**what it does, what its inputs are, what its output is** (Python: a `#` comment block
-immediately before the `def` with `Args:`/`Returns:` lines; JavaScript: JSDoc with
-`@param`/`@returns`; React components document their props). Inline comments are reserved
-for constraints the code cannot express.
+The core rule: every function or method carries a header answering three questions —
+**what it does, what its inputs are, what its output is** (Python: a Google-style docstring
+with `Args:`/`Returns:`/`Raises:`; JavaScript: JSDoc with `@param`/`@returns`; React
+components document their props). Headers cover the *what* and *why*; inline comments are
+reserved for the *how* — the non-obvious logic the code cannot express on its own.
 
 ---
 

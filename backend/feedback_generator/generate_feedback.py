@@ -75,50 +75,6 @@ from core.authoring_claude import author_spec
 # 4. Public entry point
 # ======================================================================================
 
-# Author, validate, narrate, and write one complete standalone feedback HTML page.
-#
-# Routes to the selected authoring pipeline (multi-agent, correct-response compact, OpenAI
-# four-/five-section, or Claude five-section), normalizes and validates the resulting spec,
-# synthesizes narration audio, and writes the assembled player HTML to `out`. Side effects:
-# calls paid LLM and TTS APIs, prints progress to stderr, writes `out`, may write/read the
-# worked-example cache, and honors FEEDBACK_SPEC_DUMP_PATH / FEEDBACK_META_DUMP_PATH env
-# vars (multi-agent runs always dump their last spec under output/ when unset).
-#
-# Args:
-#   question: Full question stem (with its setup).
-#   answer: The correct answer / intended next step.
-#   response: The student's response text.
-#   qtype: "mcq" or "open". Default "mcq".
-#   options: MCQ option texts in order, or None for open response.
-#   out: Output HTML path. Default "feedback_out.html".
-#   tts_provider: "openai", "gemini", or "none"; None auto-picks from the environment.
-#   tts_voice: Provider voice name, or None for the provider default.
-#   llm: Spec author — "openai" (default) or "anthropic".
-#   llm_model: Model id override, or None for the provider default.
-#   llm_base_url: OpenAI-compatible base URL, or None for the official endpoint.
-#   llm_api_key: API key for the authoring provider, or None for SDK env defaults.
-#   knowledge_points: Target concepts/skills, or None.
-#   images: [{"field", "label", "data_url"}] source images, or None.
-#   include_transfer_practice: Include the optional transfer item (four-section only).
-#   current_unit: Unit the learner is currently studying.
-#   teaching_trajectory: Ordered course units, or None.
-#   correct_response: Author the compact correct-response page instead (OpenAI path only).
-#   feedback_version: "openai-four-section" (default), "openai-five-section",
-#     "claude-five-section" (implied by llm="anthropic"), or "multi-agent".
-#   worked_example_cache_dir: Question-level cache dir keeping one worked example across
-#     answer options, or None to disable.
-#   version_one_html: Existing Version 1 HTML whose spec and audio are reused when
-#     generating OpenAI Version 2, or None to author from scratch.
-#   multi_agent_config: Required for feedback_version="multi-agent": {"stage1": stage,
-#     "stage2": stage, "judge": stage, "pattern": "single"|"best-of-n", "stage1_n": int}
-#     where each stage is {provider, model, base_url, api_key}.
-#
-# Returns:
-#   The `out` path that was written.
-#
-# Raises:
-#   ValueError: When multi-agent config is missing, correct_response is requested on a
-#     non-OpenAI path, or the authored spec fails validation.
 def generate(question, answer, response, qtype="mcq", options=None, out="feedback_out.html",
              tts_provider=None, tts_voice=None,
              llm="openai", llm_model=None, llm_base_url=None, llm_api_key=None,
@@ -126,6 +82,51 @@ def generate(question, answer, response, qtype="mcq", options=None, out="feedbac
              current_unit="", teaching_trajectory=None, correct_response=False,
              feedback_version="openai-four-section", worked_example_cache_dir=None,
              version_one_html=None, multi_agent_config=None):
+    """Author, validate, narrate, and write one complete standalone feedback HTML page.
+
+    Routes to the selected authoring pipeline (multi-agent, correct-response compact, OpenAI
+    four-/five-section, or Claude five-section), normalizes and validates the resulting spec,
+    synthesizes narration audio, and writes the assembled player HTML to `out`. Side effects:
+    calls paid LLM and TTS APIs, prints progress to stderr, writes `out`, may write/read the
+    worked-example cache, and honors FEEDBACK_SPEC_DUMP_PATH / FEEDBACK_META_DUMP_PATH env
+    vars (multi-agent runs always dump their last spec under output/ when unset).
+
+    Args:
+      question: Full question stem (with its setup).
+      answer: The correct answer / intended next step.
+      response: The student's response text.
+      qtype: "mcq" or "open". Default "mcq".
+      options: MCQ option texts in order, or None for open response.
+      out: Output HTML path. Default "feedback_out.html".
+      tts_provider: "openai", "gemini", or "none"; None auto-picks from the environment.
+      tts_voice: Provider voice name, or None for the provider default.
+      llm: Spec author — "openai" (default) or "anthropic".
+      llm_model: Model id override, or None for the provider default.
+      llm_base_url: OpenAI-compatible base URL, or None for the official endpoint.
+      llm_api_key: API key for the authoring provider, or None for SDK env defaults.
+      knowledge_points: Target concepts/skills, or None.
+      images: [{"field", "label", "data_url"}] source images, or None.
+      include_transfer_practice: Include the optional transfer item (four-section only).
+      current_unit: Unit the learner is currently studying.
+      teaching_trajectory: Ordered course units, or None.
+      correct_response: Author the compact correct-response page instead (OpenAI path only).
+      feedback_version: "openai-four-section" (default), "openai-five-section",
+        "claude-five-section" (implied by llm="anthropic"), or "multi-agent".
+      worked_example_cache_dir: Question-level cache dir keeping one worked example across
+        answer options, or None to disable.
+      version_one_html: Existing Version 1 HTML whose spec and audio are reused when
+        generating OpenAI Version 2, or None to author from scratch.
+      multi_agent_config: Required for feedback_version="multi-agent": {"stage1": stage,
+        "stage2": stage, "judge": stage, "pattern": "single"|"best-of-n", "stage1_n": int}
+        where each stage is {provider, model, base_url, api_key}.
+
+    Returns:
+      The `out` path that was written.
+
+    Raises:
+      ValueError: When multi-agent config is missing, correct_response is requested on a
+        non-OpenAI path, or the authored spec fails validation.
+    """
     provider = tts_provider or pick_provider()
     reused_version_one_audio = None
 
@@ -324,14 +325,15 @@ def generate(question, answer, response, qtype="mcq", options=None, out="feedbac
     return out
 
 
-# CLI entry point: parse arguments, resolve credentials from .env/environment, run generate().
-#
-# Inputs come from argv (see the argparse definitions below); .env files at the project root
-# and one level above are merged into os.environ as fallbacks. For --feedback-version
-# multi-agent, builds the per-stage {provider, model, base_url, api_key} config from the
-# --stage1-*/--stage2-*/--judge-* flags. Writes the generated page to --out; exits nonzero
-# on any generation error. Returns None.
 def main():
+    """CLI entry point: parse arguments, resolve credentials from .env/environment, run generate().
+
+    Inputs come from argv (see the argparse definitions below); .env files at the project root
+    and one level above are merged into os.environ as fallbacks. For --feedback-version
+    multi-agent, builds the per-stage {provider, model, base_url, api_key} config from the
+    --stage1-*/--stage2-*/--judge-* flags. Writes the generated page to --out; exits nonzero
+    on any generation error. Returns None.
+    """
     ap = argparse.ArgumentParser(description="Generate an interactive feedback video (HTML) for a question + student answer.")
     ap.add_argument("--question", required=True, help="The full question stem (with its setup).")
     ap.add_argument("--answer", required=True, help="The correct answer / the intended next step.")
@@ -406,8 +408,8 @@ def main():
         if env.get(k) and not os.environ.get(k):
             os.environ[k] = env[k]
 
-    # Return (api_key, base_url) for a stage's provider from .env/environment.
     def resolve_provider_credentials(provider):
+        """Return (api_key, base_url) for a stage's provider from .env/environment."""
         if provider == "anthropic":
             key = (env.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
                    or env.get("CLAUDE_API_KEY") or os.environ.get("CLAUDE_API_KEY"))
