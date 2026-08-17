@@ -1,0 +1,12 @@
+/* Scrollbars */
+.qp__body::-webkit-scrollbar,
+.cp__messages::-webkit-scrollbar { width: 8px; }
+.qp__body::-webkit-scrollbar-thumb,
+.cp__messages::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 4px;
+}
+.qp__body::-webkit-scrollbar-thumb:hover,
+.cp__messages::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
+}

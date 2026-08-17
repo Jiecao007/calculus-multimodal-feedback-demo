@@ -1,0 +1,18 @@
+/* KaTeX overrides */
+.math-inline .katex {
+  font-size: 1em;
+}
+.math-display {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0 7px;
+  text-align: center;
+}
+.math-display .katex-display {
+  margin: 0.35em 0;
+}
+.bubble--user .math-inline .katex { color: white; }
+

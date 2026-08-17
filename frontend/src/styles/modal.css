@@ -1,0 +1,63 @@
+/* ---- Expand / diagnosis modal ---- */
+.ma-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.ma-modal__dialog {
+  width: min(720px, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+}
+
+.ma-modal__dialog--wide {
+  width: min(1080px, 100%);
+}
+
+.ma-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+}
+
+.ma-modal__close {
+  display: inline-flex;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.ma-modal__close:hover {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+
+.ma-modal__body {
+  padding: 16px 18px;
+  overflow: auto;
+}
+
+.feedback-frame--modal {
+  max-height: 78vh;
+  overflow: auto;
+}
+
